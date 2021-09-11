@@ -1,6 +1,6 @@
 #include "clock.h"
 
-Clock::Clock() {
+Clock::Clock(uint16_t count, uint16_t pin) : StripLight(count, pin) {
     Wire.begin();
 }
 
@@ -22,6 +22,8 @@ void Clock::update() {
     }
 
     checkTimeChange();
+
+    displayClock();
 }
 
 void Clock::checkTimeChange() {
@@ -40,4 +42,16 @@ void Clock::checkTimeChange() {
         m_clock.setHour(m_hour);
         m_preventTimeChange = true;
     }
+}
+
+void Clock::displayClock() {
+    uint8_t minuteFirstDigit = m_minute % 10;
+    uint8_t minuteSecondDigit = floor(m_minute / 10);
+    uint8_t hourFirstDigit = m_hour % 10;
+    uint8_t hourSecondDigit = floor(m_hour / 10);
+
+    StripLight::displayDigit(minuteSecondDigit, 0, COLOR_CLOCK_MINUTE);
+    StripLight::displayDigit(minuteFirstDigit, 1, COLOR_CLOCK_MINUTE);
+    StripLight::displayDigit(hourSecondDigit, 2, COLOR_CLOCK_HOUR);
+    StripLight::displayDigit(hourFirstDigit, 3, COLOR_CLOCK_HOUR);
 }

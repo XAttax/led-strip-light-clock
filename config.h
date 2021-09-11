@@ -7,4 +7,7 @@
 #define LEDCLOCK_PIN 6
 #define LEDDOWN_PIN 5
 
+#define COLOR_CLOCK_MINUTE 0x800000
+#define COLOR_CLOCK_HOUR 0x008000
+
 #endif

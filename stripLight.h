@@ -8,7 +8,10 @@ class StripLight
 public:
 	StripLight(uint16_t count, uint16_t pin);
 	~StripLight();
-	void setBrightness(uint8_t value) { if(m_light != nullptr) { m_light->setBrightness(value); } }; // 0 to 255
+	void clear() { m_light->clear(); }
+	void setBrightness(uint8_t value) { m_light->setBrightness(value); }; // 0 to 255
+	void displayDigit(uint8_t digit, uint8_t position, uint32_t color);
+	void set(uint8_t index, uint32_t color) { m_light->fill(color, index, 1); }
 
 private:
     Adafruit_NeoPixel* m_light;

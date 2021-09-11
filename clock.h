@@ -1,13 +1,16 @@
 #ifndef CLOCK_H
 #define CLOCK_H
 
+#include "stripLight.h"
+
+#include "config.h"
 #include <Wire.h>
 #include <DS3231.h>
 
-class Clock
+class Clock : public StripLight
 {
 public:
-	Clock();
+	Clock(uint16_t count, uint16_t pin);
 	~Clock();
 
     void update();
@@ -15,6 +18,7 @@ public:
 
 private:
     void checkTimeChange();
+    void displayClock();
 
     DS3231 m_clock;
     DateTime m_datetime;
