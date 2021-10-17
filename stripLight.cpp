@@ -1,59 +1,107 @@
 #include "stripLight.h"
 
-StripLight::StripLight(uint16_t count, uint16_t pin) {
-    m_count = count;
-    m_pin = pin;
+const uint8_t StripLight::NB_LEDS_PER_SEGMENT = 9;
+const uint8_t StripLight::NB_LEDS_PER_NUMBER = 9*7;
 
-    m_light = new Adafruit_NeoPixel(m_count, m_pin, NEO_GRB + NEO_KHZ800);
-
-    m_light->begin();
-    m_light->show();
-    setBrightness(100);
+StripLight::StripLight() {
+    
 }
 
 StripLight::~StripLight() {
-    m_light->clear();
-    delete m_light;
+    
+}
+
+void StripLight::clear(uint8_t start, uint8_t count) {
+    for(uint8_t i = start; i < count; i++) {
+        m_leds[i] = CRGB::Black;
+    }
+}
+
+void StripLight::setBrightness(uint8_t value) {
+    FastLED.setBrightness(value);
 }
 
 void StripLight::displayDigit(uint8_t digit, uint8_t position, uint32_t color) {
+    uint8_t firstLed = position*NB_LEDS_PER_NUMBER;
+
+    clear(firstLed, NB_LEDS_PER_NUMBER);
+
+    CRGB colorRGB = CRGB(color);
+    
     switch(digit) {
         case 0:
-            m_light->fill(color, 0 + position*63, 27);
-            m_light->fill(color, 36 + position*63, 27);
+            for(uint8_t i = 0; i < 3*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+i] = colorRGB;
+                m_leds[firstLed+4*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
             break;
         case 1:
-            m_light->fill(color, 0 + position*63, 9);
-            m_light->fill(color, 36 + position*63, 9);
+            for(uint8_t i = 0; i < NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+i] = colorRGB;
+                m_leds[firstLed+4*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
             break;
         case 2:
-            m_light->fill(color, 0 + position*63, 18);
-            m_light->fill(color, 27 + position*63, 9);
-            m_light->fill(color, 45 + position*63, 18);
+            for(uint8_t i = 0; i < 2*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+i] = colorRGB;
+            }
+
+            for(uint8_t i = 0; i < NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+3*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
+
+            for(uint8_t i = 0; i < 2*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+5*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
             break;
         case 3:
-            m_light->fill(color, 0 + position*63, 18);
-            m_light->fill(color, 27 + position*63, 27);
+            for(uint8_t i = 0; i < 2*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+i] = colorRGB;
+            }
+
+            for(uint8_t i = 0; i < 3*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+3*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
             break;
         case 4:
-            m_light->fill(color, 0 + position*63, 9);
-            m_light->fill(color, 18 + position*63, 27);
+            for(uint8_t i = 0; i < NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+i] = colorRGB;
+            }
+
+            for(uint8_t i = 0; i < 3*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+2*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
             break;
         case 5:
-            m_light->fill(color, 9 + position*63, 45);
+            for(uint8_t i = 0; i < 5*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+1*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
             break;
         case 6:
-            m_light->fill(color, 9 + position*63, 54);
+            for(uint8_t i = 0; i < 6*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+1*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
             break;
         case 7:
-            m_light->fill(color, 0 + position*63, 18);
-            m_light->fill(color, 36 + position*63, 9);
+            for(uint8_t i = 0; i < 2*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+i] = colorRGB;
+            }
+
+            for(uint8_t i = 0; i < NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+4*NB_LEDS_PER_SEGMENT+i] = colorRGB;
+            }
             break;
         case 8:
-            m_light->fill(color, 0 + position*63, 63);
+            for(uint8_t i = 0; i < 7*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+i] = colorRGB;
+            }
             break;
         case 9:
-            m_light->fill(color, 0 + position*63, 45);
+            for(uint8_t i = 0; i < 6*NB_LEDS_PER_SEGMENT; i++) {
+                m_leds[firstLed+i] = colorRGB;
+            }
             break;
     }
+
+    FastLED.show();
 }

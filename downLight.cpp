@@ -1,7 +1,7 @@
 #include "downLight.h"
 
-DownLight::DownLight(uint16_t count, uint16_t pin) : StripLight(count, pin) {
-    
+DownLight::DownLight() : StripLight() {
+    FastLED.addLeds<WS2812B, LEDDOWN_PIN, GRB>(m_leds, LEDDOWN_COUNT);
 }
 
 DownLight::~DownLight() {

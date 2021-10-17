@@ -8,7 +8,7 @@
 class DownLight : public StripLight
 {
 public:
-	DownLight(uint16_t count, uint16_t pin);
+	DownLight();
 	~DownLight();
 };
 
