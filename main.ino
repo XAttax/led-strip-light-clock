@@ -22,8 +22,8 @@ void setup() {
     delay(1000);
 
     photoResistor = new PhotoResistor(PHOTORESISTOR_PIN);
-    clockLight = new ClockLight();
-    //downLight = new DownLight();
+    clockLight = new ClockLight(LEDCLOCK_COUNT, LEDCLOCK_PIN);
+    //downLight = new DownLight(LEDDOWN_COUNT, LEDDOWN_PIN);
     controller = new Controller(/*&onClockLightChange, &onDownLightChange*/);
 }
 

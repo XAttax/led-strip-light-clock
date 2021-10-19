@@ -6,6 +6,7 @@
 #include <WebServer.h>
 #include <ArduinoJson.h>
 #include "time.h"
+#include <ArduinoOTA.h>
 
 class Controller
 {
