@@ -34,10 +34,12 @@ void ClockLight::update() {
 
     Serial.println(secondsTMP);
 
-    displayDigit(secondsTMP, 0, COLOR_CLOCK_MINUTE);
-    displayDigit(secondsTMP, 1, COLOR_CLOCK_MINUTE);
-    displayDigit(secondsTMP, 2, COLOR_CLOCK_MINUTE);
-    displayDigit(secondsTMP, 3, COLOR_CLOCK_MINUTE);
+    clear();
+    displayDigit(secondsTMP, 0, m_numbers[0].color);
+    displayDigit(secondsTMP, 1, m_numbers[1].color);
+    displayDigit(secondsTMP, 2, m_numbers[2].color);
+    displayDigit(secondsTMP, 3, m_numbers[3].color);
+    show();
 
     /*displayDigit(minuteSecondDigit, 0, COLOR_CLOCK_MINUTE);
     displayDigit(minuteFirstDigit, 1, COLOR_CLOCK_MINUTE);
@@ -50,8 +52,6 @@ void ClockLight::displayDigit(uint8_t digit, uint8_t position, uint32_t color) {
 
     m_numbers[position].color = color;
     m_numbers[position].value = digit;
-
-    clear();
     
     switch(digit) {
         case 0:

@@ -16,6 +16,7 @@ public:
 	~StripLight();
 	void update() { m_light->show(); }
 	void clear() { m_light->clear(); }
+  void show() { m_light->show(); }
 	void setBrightness(uint8_t value) { m_light->setBrightness(value); }; // 0 to 255
 	void set(uint16_t index, uint32_t color) { m_light->setPixelColor(index, color);  }
 
