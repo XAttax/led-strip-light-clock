@@ -2,6 +2,7 @@
 
 ClockLight::ClockLight(uint16_t count, uint16_t pin) : StripLight(count, pin) {
     m_leadingZero = true;
+    m_mode = ClockLightMode::CLOCK; // Default mode
 
     for(uint8_t i = 0; i < 4; i++) {
         m_numbers[i].color = i > 1 ? COLOR_CLOCK_HOUR : COLOR_CLOCK_MINUTE;

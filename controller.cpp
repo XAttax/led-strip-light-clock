@@ -1,7 +1,10 @@
 #include "controller.h"
 
-Controller::Controller() {
+Controller::Controller(ClockLight* clocklight/*, DownLight* downlight*/) {
+    m_clockLight = clocklight;
+    //m_downlight = downlight;
     m_server = new WebServer(80);
+    m_uptime = 0;
 
     IPAddress local_IP(IPADDRESS[0], IPADDRESS[1], IPADDRESS[2], IPADDRESS[3]);
     IPAddress gateway(GATEWAY[0], GATEWAY[1], GATEWAY[2], GATEWAY[3]);
@@ -74,6 +77,8 @@ Controller::~Controller() {
 void Controller::update() {
     m_server->handleClient();
     ArduinoOTA.handle();
+
+    m_uptime = millis()/1000;
 }
 
 void Controller::getClock() {
@@ -84,10 +89,36 @@ void Controller::getClock() {
         return;
     }
 
-    char resp[20];
-    snprintf(resp, 20, "%d/%d/%d %d:%d:%d", timeinfo.tm_mday, (timeinfo.tm_mon+1), (timeinfo.tm_year+1900), timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
+    char dateStr[20];
+    snprintf(dateStr, 20, "%d-%d-%d %d:%d:%d", (timeinfo.tm_year+1900), (timeinfo.tm_mon+1), timeinfo.tm_mday, timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
 
-    m_server->send(200, "application/json", response(200, resp));
+    LightNumber* numbers = m_clockLight->getNumbers();
+    char numbersStr[5];
+    snprintf(numbersStr, 5, "%d%d%d%d", numbers[3], numbers[2], numbers[1], numbers[0]);
+
+    DynamicJsonDocument response(512);
+    response["status"] = 200;
+    response["time"] = dateStr;
+    response["mode"] = m_clocklight->getMode();
+    response["value"] = numbersStr;
+    response["uptime"] = m_uptime;
+    
+    JsonObject& lightsObj = response.createNestedObject("lights");
+    JsonObject& clocklightObj = lightsObj.createNestedObject("clocklight");
+    clocklightObj["brightness"] = m_clockLight->getBrightness();
+    JsonArray& clocklightColors = clocklightObj.createNestedArray("colors");
+    for(uint8_t i = 0; i < 4; i++) {
+        clocklightColors.add(numbers[i].color);
+    }
+
+    /*JsonObject& downlightObj = lightsObj.createNestedObject("downlight");
+    downlightObj["brightness"] = m_downLight->getBrightness();
+    JsonArray& downlightColors = downlightObj.createNestedArray("colors");
+    for(uint8_t i = 0; i < 4; i++) {
+        downlightColors.add(numbers[i].color);
+    }*/
+
+    m_server->send(200, "application/json", getResponse(response));
 }
 
 void Controller::putClock() {
@@ -111,18 +142,14 @@ void Controller::putClock() {
     m_server->send(200, "application/json", response(200));
 }
 
-String Controller::response(int status, const String& content) {
-    DynamicJsonDocument respObj(512);
-    respObj["status"] = status;
-    respObj["result"] = content;
-
+String Controller::getResponse(DynamicJsonDocument respObj) {
     String resp;
     serializeJson(respObj, resp);
 
     return resp;
 }
 
-String Controller::response(int status) {
+String Controller::getResponse(int status) {
     DynamicJsonDocument respObj(512);
     respObj["status"] = status;
 

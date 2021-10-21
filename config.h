@@ -7,7 +7,7 @@ const uint8_t LEDCLOCK_COUNT = 252;
 const uint8_t LEDDOWN_COUNT = 14;
 
 const uint8_t LEDCLOCK_PIN = 26;
-const uint8_t LEDDOWN_PIN = 5;
+const uint8_t LEDDOWN_PIN = 27;
 
 const uint8_t PHOTORESISTOR_PIN = 25;
 
