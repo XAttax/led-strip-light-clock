@@ -21,13 +21,16 @@ public:
 
     void update();
 	void displayDigit(uint8_t digit, uint8_t position, uint32_t color);
-    ClockLightMode getMode() const { return m_mode; };
-    LightNumber* getNumbers() const { return m_numbers; }
+    ClockLightMode getMode() { return m_mode; };
+    LightNumber* getNumbers() { return m_numbers; }
 
 private:
     ClockLightMode m_mode;
     LightNumber m_numbers[4];
     bool m_leadingZero;
+	
+	static const uint8_t NB_LEDS_PER_SEGMENT;
+	static const uint8_t NB_LEDS_PER_NUMBER;
 };
 
 #endif

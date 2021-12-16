@@ -23,8 +23,6 @@ class StripLight
 
     protected:
         Adafruit_NeoPixel* m_light;
-        static const uint8_t NB_LEDS_PER_SEGMENT;
-        static const uint8_t NB_LEDS_PER_NUMBER;
 
     private:
         uint16_t m_count;

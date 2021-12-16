@@ -1,5 +1,8 @@
 #include "clocklight.h"
 
+const uint8_t ClockLight::NB_LEDS_PER_SEGMENT = 9;
+const uint8_t ClockLight::NB_LEDS_PER_NUMBER = 9*7;
+
 ClockLight::ClockLight(uint16_t count, uint16_t pin) : StripLight(count, pin) {
     m_leadingZero = true;
     m_mode = ClockLightMode::CLOCK; // Default mode
@@ -24,28 +27,19 @@ void ClockLight::update() {
         return;
     }
 
-    Serial.println(&timeinfo, "%A, %B %d %Y %H:%M:%S");
+    //Serial.println(&timeinfo, "%A, %B %d %Y %H:%M:%S");
 
     uint8_t minuteSecondDigit = timeinfo.tm_min % 10;
     uint8_t minuteFirstDigit = floor(timeinfo.tm_min / 10);
     uint8_t hourSecondDigit = timeinfo.tm_hour % 10;
     uint8_t hourFirstDigit = floor(timeinfo.tm_hour / 10);
 
-    uint8_t secondsTMP = timeinfo.tm_sec%10;
-
-    Serial.println(secondsTMP);
-
     clear();
-    displayDigit(secondsTMP, 0, m_numbers[0].color);
-    displayDigit(secondsTMP, 1, m_numbers[1].color);
-    displayDigit(secondsTMP, 2, m_numbers[2].color);
-    displayDigit(secondsTMP, 3, m_numbers[3].color);
+    displayDigit(minuteSecondDigit, 0, m_numbers[0].color);
+    displayDigit(minuteFirstDigit, 1, m_numbers[1].color);
+    displayDigit(hourSecondDigit, 2, m_numbers[2].color);
+    displayDigit(hourFirstDigit, 3, m_numbers[3].color);
     show();
-
-    /*displayDigit(minuteSecondDigit, 0, COLOR_CLOCK_MINUTE);
-    displayDigit(minuteFirstDigit, 1, COLOR_CLOCK_MINUTE);
-    displayDigit(hourSecondDigit, 2, COLOR_CLOCK_HOUR);
-    displayDigit(hourFirstDigit, 3, COLOR_CLOCK_HOUR);*/
 }
 
 void ClockLight::displayDigit(uint8_t digit, uint8_t position, uint32_t color) {

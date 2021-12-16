@@ -3,7 +3,7 @@
 
 #include "config.h"
 #include "clockLight.h"
-//#include "downLight.h"
+#include "downLight.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ArduinoJson.h>
@@ -13,7 +13,7 @@
 class Controller
 {
 public:
-	Controller(ClockLight* clockLight/*, DownLight* downlight*/);
+	Controller(ClockLight* clockLight, DownLight* downlight);
 	~Controller();
     void update();
 
@@ -21,10 +21,10 @@ private:
     WebServer* m_server;
 
     ClockLight* m_clockLight;
-    //DownLight* m_downlight;
+    DownLight* m_downlight;
     unsigned long m_uptime; // Seconds
 
-    String getResponse(int status, const String& content);
+    String getResponse(DynamicJsonDocument respObj);
     String getResponse(int status);
     void getClock();
     void putClock();

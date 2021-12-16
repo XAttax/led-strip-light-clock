@@ -1,8 +1,8 @@
 #include "controller.h"
 
-Controller::Controller(ClockLight* clocklight/*, DownLight* downlight*/) {
+Controller::Controller(ClockLight* clocklight, DownLight* downlight) {
     m_clockLight = clocklight;
-    //m_downlight = downlight;
+    m_downlight = downlight;
     m_server = new WebServer(80);
     m_uptime = 0;
 
@@ -84,7 +84,7 @@ void Controller::update() {
 void Controller::getClock() {
     struct tm timeinfo;
     if(!getLocalTime(&timeinfo)){
-        m_server->send(500, "application/json", response(500));
+        m_server->send(500, "application/json", getResponse(500));
         delay(300);
         return;
     }
@@ -99,14 +99,14 @@ void Controller::getClock() {
     DynamicJsonDocument response(512);
     response["status"] = 200;
     response["time"] = dateStr;
-    response["mode"] = m_clocklight->getMode();
+    response["mode"] = m_clockLight->getMode();
     response["value"] = numbersStr;
     response["uptime"] = m_uptime;
     
-    JsonObject& lightsObj = response.createNestedObject("lights");
-    JsonObject& clocklightObj = lightsObj.createNestedObject("clocklight");
+    JsonObject lightsObj = response.createNestedObject("lights");
+    JsonObject clocklightObj = lightsObj.createNestedObject("clocklight");
     clocklightObj["brightness"] = m_clockLight->getBrightness();
-    JsonArray& clocklightColors = clocklightObj.createNestedArray("colors");
+    JsonArray clocklightColors = clocklightObj.createNestedArray("colors");
     for(uint8_t i = 0; i < 4; i++) {
         clocklightColors.add(numbers[i].color);
     }
@@ -123,7 +123,7 @@ void Controller::getClock() {
 
 void Controller::putClock() {
     if(m_server->hasArg("plain") == false) {
-        m_server->send(404, "application/json", response(404));
+        m_server->send(404, "application/json", getResponse(404));
         return;
     }
     DynamicJsonDocument jsonDocument(512);
@@ -139,7 +139,7 @@ void Controller::putClock() {
                             | (obj["colors"]["minutes"][1].as<uint8_t>() << 8)
                             | (obj["colors"]["minutes"][2].as<uint8_t>() << 16);
 
-    m_server->send(200, "application/json", response(200));
+    m_server->send(200, "application/json", getResponse(200));
 }
 
 String Controller::getResponse(DynamicJsonDocument respObj) {

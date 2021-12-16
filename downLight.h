@@ -10,6 +10,9 @@ class DownLight : public StripLight
 public:
 	DownLight(uint16_t count, uint16_t pin);
 	~DownLight();
+
+private:
+	uint32_t m_colors[14];
 };
 
 #endif
