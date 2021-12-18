@@ -12,7 +12,7 @@ const uint8_t LEDDOWN_PIN = 27;
 const uint8_t PHOTORESISTOR_PIN = 25;
 
 const uint32_t COLOR_CLOCK_MINUTE = 0x2196f3;
-const uint32_t COLOR_CLOCK_HOUR = 0xffffff;
+const uint32_t COLOR_CLOCK_HOUR = 0xf7b731;
 const uint32_t COLOR_LEDS = 0x0089C5;
 
 const uint16_t PHOTORESISTOR_MIN_VALUE = 0; // Light
