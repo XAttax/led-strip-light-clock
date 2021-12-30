@@ -8,7 +8,8 @@ StripLight::StripLight(uint16_t count, uint16_t pin) {
 
     m_light->begin();
     m_light->show();
-    setBrightness(100);
+
+    setBrightness(30);
 }
 
 StripLight::~StripLight() {

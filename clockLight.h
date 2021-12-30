@@ -9,6 +9,7 @@
 enum ClockLightMode { CLOCK, TIMER, CUSTOM };
 
 struct LightNumber {
+    bool enabled;
     uint32_t color;
     uint8_t value;
 };
@@ -20,7 +21,7 @@ public:
 	~ClockLight();
 
     void update();
-	void displayDigit(uint8_t digit, uint8_t position, uint32_t color);
+	void displayDigit(uint8_t position);
     ClockLightMode getMode() { return m_mode; };
     LightNumber* getNumbers() { return m_numbers; }
 

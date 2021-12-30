@@ -5,11 +5,24 @@ DownLight::DownLight(uint16_t count, uint16_t pin) : StripLight(count, pin) {
         m_colors[i] = COLOR_LEDS;
     }
 
-    clear();
-    m_light->fill(COLOR_LEDS, 0, count);
-    show();
+    setBrightness(100);
+
+    display();
 }
 
 DownLight::~DownLight() {
 
+}
+
+void DownLight::display() {
+    clear();
+    m_light->fill(COLOR_LEDS, 0, m_count);
+    show();
+}
+
+void DownLight::set(uint8_t index, bool enabled) {
+    if(index < 0 || index > 13)
+        return;
+
+    m_colors[index] = enabled ? COLOR_LEDS : 0x000000;
 }

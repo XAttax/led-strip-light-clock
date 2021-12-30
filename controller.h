@@ -4,6 +4,7 @@
 #include "config.h"
 #include "clockLight.h"
 #include "downLight.h"
+#include "PhotoResistor.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ArduinoJson.h>
@@ -13,7 +14,7 @@
 class Controller
 {
 public:
-	Controller(ClockLight* clockLight, DownLight* downlight);
+	Controller(ClockLight* clockLight, DownLight* downLight, PhotoResistor* photoResistor);
 	~Controller();
     void update();
 
@@ -21,7 +22,8 @@ private:
     WebServer* m_server;
 
     ClockLight* m_clockLight;
-    DownLight* m_downlight;
+    DownLight* m_downLight;
+    PhotoResistor* m_photoResistor;
     unsigned long m_uptime; // Seconds
 
     String getResponse(DynamicJsonDocument respObj);

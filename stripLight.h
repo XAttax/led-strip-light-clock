@@ -23,8 +23,6 @@ class StripLight
 
     protected:
         Adafruit_NeoPixel* m_light;
-
-    private:
         uint16_t m_count;
         uint16_t m_pin;
 };

@@ -8,9 +8,12 @@ ClockLight::ClockLight(uint16_t count, uint16_t pin) : StripLight(count, pin) {
     m_mode = ClockLightMode::CLOCK; // Default mode
 
     for(uint8_t i = 0; i < 4; i++) {
+        m_numbers[i].enabled = true;
         m_numbers[i].color = i > 1 ? COLOR_CLOCK_HOUR : COLOR_CLOCK_MINUTE;
         m_numbers[i].value = 0;
     }
+
+    setBrightness(30);
 }
 
 ClockLight::~ClockLight() {
@@ -27,28 +30,32 @@ void ClockLight::update() {
         return;
     }
 
-    //Serial.println(&timeinfo, "%A, %B %d %Y %H:%M:%S");
-
     uint8_t minuteSecondDigit = timeinfo.tm_min % 10;
     uint8_t minuteFirstDigit = floor(timeinfo.tm_min / 10);
     uint8_t hourSecondDigit = timeinfo.tm_hour % 10;
     uint8_t hourFirstDigit = floor(timeinfo.tm_hour / 10);
 
+    m_numbers[0].value = minuteSecondDigit;
+    m_numbers[1].value = minuteFirstDigit;
+    m_numbers[2].value = hourSecondDigit;
+    m_numbers[3].value = hourFirstDigit;
+
     clear();
-    displayDigit(minuteSecondDigit, 0, m_numbers[0].color);
-    displayDigit(minuteFirstDigit, 1, m_numbers[1].color);
-    displayDigit(hourSecondDigit, 2, m_numbers[2].color);
-    displayDigit(hourFirstDigit, 3, m_numbers[3].color);
+    displayDigit(0);
+    displayDigit(1);
+    displayDigit(2);
+    displayDigit(3);
     show();
 }
 
-void ClockLight::displayDigit(uint8_t digit, uint8_t position, uint32_t color) {
-    uint8_t firstLed = position*NB_LEDS_PER_NUMBER;
-
-    m_numbers[position].color = color;
-    m_numbers[position].value = digit;
+void ClockLight::displayDigit(uint8_t position) {
+    if(m_numbers[position].enabled == false)
+        return;
     
-    switch(digit) {
+    uint8_t firstLed = position*NB_LEDS_PER_NUMBER;
+    uint32_t color = m_numbers[position].color;
+    
+    switch(m_numbers[position].value) {
         case 0:
             m_light->fill(color, firstLed, 3*NB_LEDS_PER_SEGMENT);
             m_light->fill(color, firstLed + 4*NB_LEDS_PER_SEGMENT, 3*NB_LEDS_PER_SEGMENT);

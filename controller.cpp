@@ -1,8 +1,9 @@
 #include "controller.h"
 
-Controller::Controller(ClockLight* clocklight, DownLight* downlight) {
-    m_clockLight = clocklight;
-    m_downlight = downlight;
+Controller::Controller(ClockLight* clockLight, DownLight* downLight, PhotoResistor* photoResistor) {
+    m_clockLight = clockLight;
+    m_downLight = downLight;
+    m_photoResistor = photoResistor;
     m_server = new WebServer(80);
     m_uptime = 0;
 
@@ -94,7 +95,7 @@ void Controller::getClock() {
 
     LightNumber* numbers = m_clockLight->getNumbers();
     char numbersStr[5];
-    snprintf(numbersStr, 5, "%d%d%d%d", numbers[3], numbers[2], numbers[1], numbers[0]);
+    snprintf(numbersStr, 5, "%d%d%d%d", numbers[3].value, numbers[2].value, numbers[1].value, numbers[0].value);
 
     DynamicJsonDocument response(512);
     response["status"] = 200;
@@ -102,8 +103,10 @@ void Controller::getClock() {
     response["mode"] = m_clockLight->getMode();
     response["value"] = numbersStr;
     response["uptime"] = m_uptime;
+    response["photoresistor"] = m_photoResistor->getValue();
     
     JsonObject lightsObj = response.createNestedObject("lights");
+    
     JsonObject clocklightObj = lightsObj.createNestedObject("clocklight");
     clocklightObj["brightness"] = m_clockLight->getBrightness();
     JsonArray clocklightColors = clocklightObj.createNestedArray("colors");
@@ -111,12 +114,13 @@ void Controller::getClock() {
         clocklightColors.add(numbers[i].color);
     }
 
-    /*JsonObject& downlightObj = lightsObj.createNestedObject("downlight");
+    uint32_t* colors = m_downLight->getColors();
+    JsonObject downlightObj = lightsObj.createNestedObject("downlight");
     downlightObj["brightness"] = m_downLight->getBrightness();
-    JsonArray& downlightColors = downlightObj.createNestedArray("colors");
-    for(uint8_t i = 0; i < 4; i++) {
-        downlightColors.add(numbers[i].color);
-    }*/
+    JsonArray downlightColors = downlightObj.createNestedArray("colors");
+    for(uint8_t i = 0; i < 14; i++) {
+        downlightColors.add(colors[i]);
+    }
 
     m_server->send(200, "application/json", getResponse(response));
 }

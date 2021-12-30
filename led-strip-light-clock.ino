@@ -16,7 +16,7 @@ void setup() {
     photoResistor = new PhotoResistor(PHOTORESISTOR_PIN);
     clockLight = new ClockLight(LEDCLOCK_COUNT, LEDCLOCK_PIN);
     downLight = new DownLight(LEDDOWN_COUNT, LEDDOWN_PIN);
-    controller = new Controller(clockLight, downLight);
+    controller = new Controller(clockLight, downLight, photoResistor);
 }
 
 void loop() {
