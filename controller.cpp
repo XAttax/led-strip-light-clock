@@ -78,8 +78,15 @@ Controller::~Controller() {
 void Controller::update() {
     m_server->handleClient();
     ArduinoOTA.handle();
+    changeBrightness();
 
     m_uptime = millis()/1000;
+}
+
+void Controller::changeBrightness() {
+    uint8_t brightness = m_photoResistor->getBrightness();
+    m_clockLight->setBrightness(brightness);
+    m_downLight->setBrightness(brightness);
 }
 
 void Controller::getClock() {
@@ -99,6 +106,7 @@ void Controller::getClock() {
 
     DynamicJsonDocument response(512);
     response["status"] = 200;
+    response["version"] = VERSION;
     response["time"] = dateStr;
     response["mode"] = m_clockLight->getMode();
     response["value"] = numbersStr;

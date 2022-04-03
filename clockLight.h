@@ -2,6 +2,7 @@
 #define CLOCKLIGHT_H
 
 #include "config.h"
+#include "PhotoResistor.h"
 #include "stripLight.h"
 #include <stdint.h>
 #include <time.h>

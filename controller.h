@@ -26,6 +26,8 @@ private:
     PhotoResistor* m_photoResistor;
     unsigned long m_uptime; // Seconds
 
+    void changeBrightness();
+
     String getResponse(DynamicJsonDocument respObj);
     String getResponse(int status);
     void getClock();
