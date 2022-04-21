@@ -9,7 +9,7 @@ ClockLight::ClockLight(uint16_t count, uint16_t pin) : StripLight(count, pin) {
 
     for(uint8_t i = 0; i < 4; i++) {
         m_numbers[i].enabled = true;
-        m_numbers[i].color = i > 1 ? COLOR_CLOCK_HOUR : COLOR_CLOCK_MINUTE;
+        m_numbers[i].color = i > 1 ? Memory::getUInt("COLOR_CLOCK_HOUR", COLOR_CLOCK_HOUR) : Memory::getUInt("COLOR_CLOCK_MINUTE", COLOR_CLOCK_MINUTE);
         m_numbers[i].value = 0;
     }
 

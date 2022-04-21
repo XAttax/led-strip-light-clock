@@ -84,9 +84,17 @@ void Controller::update() {
 }
 
 void Controller::changeBrightness() {
+    LightNumber* numbers = m_clockLight->getNumbers();
+    uint8_t hour = numbers[3].value*10 + numbers[2].value;
+
+    uint16_t photoresistor = m_photoResistor->getValue();
     uint8_t brightness = m_photoResistor->getBrightness();
-    m_clockLight->setBrightness(brightness);
-    m_downLight->setBrightness(brightness);
+
+    bool standby = photoresistor > 3500 && hour >= 0 && hour < 8;
+
+    m_clockLight->setBrightness(standby ? 1 : brightness);
+    m_downLight->setBrightness(standby ? 0 : brightness+50);
+    m_downLight->display();
 }
 
 void Controller::getClock() {
@@ -110,7 +118,8 @@ void Controller::getClock() {
     response["time"] = dateStr;
     response["mode"] = m_clockLight->getMode();
     response["value"] = numbersStr;
-    response["uptime"] = m_uptime;
+    response["uptime"] = numbers[3].value*10 + numbers[2].value;
+    response["startup"] = Memory::getUInt("STARTUP_COUNT");
     response["photoresistor"] = m_photoResistor->getValue();
     
     JsonObject lightsObj = response.createNestedObject("lights");

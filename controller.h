@@ -5,6 +5,7 @@
 #include "clockLight.h"
 #include "downLight.h"
 #include "PhotoResistor.h"
+#include "memory.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ArduinoJson.h>

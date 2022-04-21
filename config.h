@@ -21,7 +21,7 @@ const uint16_t PHOTORESISTOR_MIN_VALUE = 0; // Light
 const uint16_t PHOTORESISTOR_MAX_VALUE = 4096; // Dark
 
 const uint8_t BRIGHTNESS_MIN = 5;
-const uint8_t BRIGHTNESS_MAX = 30;
+const uint8_t BRIGHTNESS_MAX = 150;
 
 const float BRIGHTNESS_PID_P = 1.0f;
 const float BRIGHTNESS_PID_I = 0.1f;
@@ -34,7 +34,7 @@ const int DAYLIGHT_OFFSET = 3600; // seconds
 
 const char* const WIFI_SSID = "YOUR_WIFI_SSID";
 const char* const WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-const uint8_t IPADDRESS[4] = {192, 168, 1, 25};
+const uint8_t IPADDRESS[4] = {192, 168, 1, 24};
 const uint8_t GATEWAY[4] = {192, 168, 1, 1};
 const uint8_t SUBNET[4] = {255, 255, 255, 0};
 const uint8_t DNS[4] = {8, 8, 8, 8};

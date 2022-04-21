@@ -13,7 +13,7 @@ public:
 
 	uint32_t* getColors() { return m_colors; };
 	void display();
-	void set(uint8_t index, bool enabled);
+	void set(uint8_t index, uint32_t color);
 
 private:
 	uint32_t m_colors[14];

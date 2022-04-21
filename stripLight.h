@@ -1,6 +1,7 @@
 #ifndef LIGHT_H
 #define LIGHT_H
 
+#include "memory.h"
 #include <stdint.h>
 #include <Adafruit_NeoPixel.h>
 
