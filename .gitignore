@@ -1,1 +1,4 @@
 .vscode
+
+# Local configuration with Wi-Fi / OTA secrets — copy config.example.h to config.h
+config.h
