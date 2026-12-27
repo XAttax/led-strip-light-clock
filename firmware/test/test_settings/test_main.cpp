@@ -1,0 +1,144 @@
+#include <Pairing.h>
+#include <SceneLibrary.h>
+#include <SettingsJson.h>
+#include <unity.h>
+
+#include <string>
+
+void setUp() {}
+void tearDown() {}
+
+static const Scene* find(const char* id, void*) { return scenes::findBuiltIn(id); }
+
+static const char* patch(Settings& settings, const std::string& json) {
+    JsonDocument doc;
+    TEST_ASSERT_FALSE_MESSAGE(deserializeJson(doc, json), json.c_str());
+    return settingsjson::apply(doc.as<JsonVariantConst>(), settings, find, nullptr);
+}
+
+static void settings_survive_a_round_trip() {
+    Settings original;
+    TEST_ASSERT_NULL(patch(original, R"({"on":false,"autoBrightness":false,"brightness":73,"boxBrightness":20,
+        "boxLight":{"followScene":true,"colors":["#ffffff","#00ff00"]},
+        "colon":"steady","transition":"wipe","night":{"enabled":true,"from":1350,"to":420,"warm":false},
+        "scene":{"id":"mine","name":"Salon d'été ☀","digits":{"effect":"gradient","colors":["#010203","#FFeeDD"],
+        "speed":0,"angle":-90},"boxes":{"effect":"paint","colors":["#000000","#111111","#222222","#333333","#444444",
+        "#555555","#666666","#777777","#888888","#999999","#aaaaaa","#bbbbbb","#cccccc","#dddddd"]},"colon":"#abcdef"}})"));
+    std::string json;
+    {
+        JsonDocument doc;
+        settingsjson::write(original, doc.to<JsonObject>());
+        serializeJson(doc, json);
+    }
+    Settings copy;
+    TEST_ASSERT_FALSE(copy == original);
+    TEST_ASSERT_NULL(patch(copy, json));
+    TEST_ASSERT_TRUE(copy == original);
+    TEST_ASSERT_EQUAL_STRING("Salon d'été ☀", copy.scene.name);
+    TEST_ASSERT_TRUE(json.size() < 1000);  // a string of 4000 bytes at most fits in the storage
+}
+
+static void a_patch_only_changes_what_it_names() {
+    Settings settings, expected;
+    TEST_ASSERT_NULL(patch(settings, R"({"brightness":10})"));
+    expected.brightness = 10;
+    TEST_ASSERT_TRUE(settings == expected);
+
+    TEST_ASSERT_NULL(patch(settings, R"({"scene":"ocean"})"));
+    TEST_ASSERT_EQUAL_STRING("ocean", settings.scene.id);
+    // Painting the digits of a known scene makes it a new, unsaved one.
+    TEST_ASSERT_NULL(patch(settings, R"({"scene":{"digits":{"effect":"paint","colors":["#ff0000"]}}})"));
+    TEST_ASSERT_EQUAL_STRING("", settings.scene.id);
+    TEST_ASSERT_EQUAL(1, settings.scene.digits.count);
+    TEST_ASSERT_TRUE(settings.scene.boxes == scenes::findBuiltIn("ocean")->boxes);
+}
+
+static void invalid_patches_change_nothing() {
+    for (const char* json : {
+             R"([])", R"(12)", R"({"on":"yes"})", R"({"brightness":101})", R"({"brightness":-1})", R"({"brightness":"50"})",
+             R"({"boxLight":true})", R"({"boxLight":{"followScene":1}})", R"({"boxLight":{"colors":[]}})",
+             R"({"boxLight":{"colors":["white"]}})", R"({"colon":"blink"})", R"({"colon":null})", R"({"transition":3})", R"({"night":true})",
+             R"({"night":{"from":1440}})", R"({"scene":"nope"})", R"({"scene":null})", R"({"scene":{"digits":[]}})",
+             R"({"scene":{"digits":{"effect":"fire"}}})", R"({"scene":{"digits":{"colors":[]}}})",
+             R"({"scene":{"digits":{"colors":"#ffffff"}}})", R"({"scene":{"digits":{"colors":["red"]}}})",
+             R"({"scene":{"digits":{"colors":["#12345g"]}}})", R"({"scene":{"digits":{"colors":[1]}}})",
+             R"({"scene":{"digits":{"speed":200}}})", R"({"scene":{"colon":"#fff"}})", R"({"scene":{"id":"No Way"}})",
+             R"({"scene":{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}})",
+             R"({"scene":{"name":"a name that is much, much too long to be kept"}})",
+             R"({"brightness":20,"scene":{"digits":{"colors":["#000000","#000000","#000000","#000000","#000000","#000000",
+                 "#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"]}}})"}) {
+        Settings settings;
+        TEST_ASSERT_NOT_NULL_MESSAGE(patch(settings, json), json);
+        TEST_ASSERT_TRUE_MESSAGE(settings == Settings{}, json);
+    }
+}
+
+static void every_built_in_scene_is_valid() {
+    for (const Scene& scene : scenes::builtIn()) {
+        TEST_ASSERT_TRUE(settingsjson::validId(scene.id));
+        JsonDocument doc;
+        settingsjson::write(scene, doc.to<JsonObject>());
+        Scene copy;
+        TEST_ASSERT_NULL(settingsjson::apply(doc.as<JsonVariantConst>(), copy));
+        TEST_ASSERT_TRUE(copy == scene);
+    }
+}
+
+static void saved_scenes_are_limited_and_replaceable() {
+    SceneLibrary library;
+    Scene scene;
+    for (size_t i = 0; i < SceneLibrary::kCapacity; i++) {
+        std::snprintf(scene.id, sizeof scene.id, "mine-%d", static_cast<int>(i));
+        TEST_ASSERT_NULL(library.save(scene));
+    }
+    std::strcpy(scene.name, "changed");
+    TEST_ASSERT_NULL(library.save(scene));  // same id: replaced, even when the library is full
+    TEST_ASSERT_EQUAL_STRING("changed", library.find(scene.id)->name);
+    std::strcpy(scene.id, "one-more");
+    TEST_ASSERT_NOT_NULL(library.save(scene));
+    TEST_ASSERT_TRUE(library.remove("mine-3"));
+    TEST_ASSERT_FALSE(library.remove("mine-3"));
+    TEST_ASSERT_NULL(library.save(scene));
+    std::strcpy(scene.id, "ocean");
+    TEST_ASSERT_NOT_NULL(library.save(scene));
+    TEST_ASSERT_FALSE(library.remove("ocean"));
+}
+
+static void a_pairing_code_expires_and_resists_guessing() {
+    using Result = Pairing::Result;
+    Pairing pairing;
+    TEST_ASSERT_TRUE(pairing.submit(0, 1000) == Result::Closed);  // nobody asked for a code
+    pairing.open(987654321, 1000);
+    TEST_ASSERT_EQUAL(4321, pairing.code());
+    TEST_ASSERT_TRUE(pairing.submit(1, 2000) == Result::Wrong);
+    TEST_ASSERT_TRUE(pairing.submit(4321, 3000) == Result::Accepted);
+    TEST_ASSERT_TRUE(pairing.submit(4321, 3000) == Result::Closed);  // single use
+
+    TEST_ASSERT_TRUE(pairing.open(4321, 10'000));
+    TEST_ASSERT_TRUE(pairing.submit(0, 11'000) == Result::Wrong);
+    TEST_ASSERT_TRUE(pairing.open(1111, 12'000));  // asking again does not give fresh attempts
+    TEST_ASSERT_EQUAL(4321, pairing.code());
+    for (int i = 1; i < 4; i++) TEST_ASSERT_TRUE(pairing.submit(i, 12'000) == Result::Wrong);
+    TEST_ASSERT_TRUE(pairing.submit(5, 12'000) == Result::Closed);
+    TEST_ASSERT_TRUE(pairing.submit(4321, 12'000) == Result::Closed);
+    TEST_ASSERT_FALSE(pairing.open(2222, 13'000));
+    TEST_ASSERT_FALSE(pairing.active(13'000));
+    TEST_ASSERT_TRUE(pairing.open(2222, 10'000 + Pairing::kLifeMs));
+    TEST_ASSERT_EQUAL(2222, pairing.code());
+
+    Pairing late;
+    late.open(4321, 0xfffffff0);  // the millisecond counter wraps after 49 days
+    TEST_ASSERT_TRUE(late.active(100));
+    TEST_ASSERT_TRUE(late.submit(4321, 0xfffffff0 + Pairing::kLifeMs) == Result::Closed);
+}
+
+int main() {
+    UNITY_BEGIN();
+    RUN_TEST(settings_survive_a_round_trip);
+    RUN_TEST(a_patch_only_changes_what_it_names);
+    RUN_TEST(invalid_patches_change_nothing);
+    RUN_TEST(every_built_in_scene_is_valid);
+    RUN_TEST(saved_scenes_are_limited_and_replaceable);
+    RUN_TEST(a_pairing_code_expires_and_resists_guessing);
+    return UNITY_END();
+}

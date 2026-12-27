@@ -13,6 +13,9 @@ void loop(bool online, bool setupInUse);
 // known good firmware, and must not be overwritten.
 bool confirmed();
 
+// How many times in a row this firmware has just crashed.
+int recentCrashes();
+
 void describe(JsonObject out);
 void describeLastCrash(JsonObject out);
 

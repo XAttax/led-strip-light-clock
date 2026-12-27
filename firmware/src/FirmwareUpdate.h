@@ -14,6 +14,7 @@ class FirmwareUpdate {
 public:
     void begin(http::Server& server);
     void loop();
+    int progress() const { return m_progress; }  // percentage, or -1 when nothing is being received
 
 private:
     esp_err_t sendChallenge(httpd_req_t* request);
@@ -24,5 +25,6 @@ private:
     bool m_arduinoOta = false;
     std::string m_nonce;
     uint32_t m_nonceAt = 0;
+    std::atomic<int> m_progress{-1};
     std::atomic<uint32_t> m_restartAt{0};
 };

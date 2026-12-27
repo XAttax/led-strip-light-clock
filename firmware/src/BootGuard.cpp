@@ -124,6 +124,8 @@ void loop(bool online, bool setupInUse) {
 
 bool confirmed() { return state.confirmed; }
 
+int recentCrashes() { return crashesAtBoot; }
+
 void describe(JsonObject out) {
     out["resetReason"] = resetName(resetReason);
     out["crashesAtBoot"] = crashesAtBoot;

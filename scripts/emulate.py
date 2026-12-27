@@ -10,6 +10,8 @@ Nothing here can reach the real clock.
 
 import argparse
 import contextlib
+import itertools
+import json
 import os
 import socket
 import struct
@@ -23,6 +25,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import clock as client
 import ota_push
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,11 +61,12 @@ def free_port(kind=socket.SOCK_STREAM) -> int:
 class Clock:
     """An emulated clock. `faults`: misbehaviour of the firmware in (app0, app1)."""
 
-    def __init__(self, faults=("", ""), start_on_app1=False, state=STATE_UNDEFINED, port=None):
+    def __init__(self, faults=("", ""), start_on_app1=False, state=STATE_UNDEFINED, port=None, firmware=None, options=()):
+        self.options = options
         self.port, self.ota_port = port or free_port(), free_port(socket.SOCK_DGRAM)
         self.folder = tempfile.TemporaryDirectory()
-        image = Path(self.folder.name) / "flash.bin"
-        firmware = (BUILD / "firmware.bin").read_bytes()
+        self.image = Path(self.folder.name) / "flash.bin"
+        firmware = firmware or image()
         flash = bytearray(b"\xff" * FLASH_SIZE)
         parts = {0x1000: (BUILD / "bootloader.bin").read_bytes(), 0x8000: (BUILD / "partitions.bin").read_bytes(),
                  APP0: firmware, FAULTS: b"".join(f.encode().ljust(16, b"\0") for f in faults)}
@@ -70,10 +74,13 @@ class Clock:
             parts |= {APP1: firmware, OTADATA: otadata(state)}
         for address, data in parts.items():
             flash[address:address + len(data)] = data
-        image.write_bytes(flash)
+        self.image.write_bytes(flash)
         self.lines: list[str] = []
+        self._power_on()
+
+    def _power_on(self):
         self.process = subprocess.Popen(
-            [QEMU, "-nographic", "-machine", "esp32", "-drive", f"file={image},if=mtd,format=raw", "-nic",
+            [QEMU, *self.options, "-nographic", "-machine", "esp32", "-drive", f"file={self.image},if=mtd,format=raw", "-nic",
              f"user,model=open_eth,hostfwd=tcp:127.0.0.1:{self.port}-:80,hostfwd=udp:127.0.0.1:{self.ota_port}-:3232"],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         threading.Thread(target=self._read, daemon=True).start()
@@ -85,10 +92,33 @@ class Clock:
     def __enter__(self):
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, _kind, error, _trace):
+        if error:  # tells a crash of the firmware from a failed check
+            marks = ("Guru", "abort()", "assert", "Backtrace", "E (")
+            error.console = [line[:160] for line in self.lines if line.startswith(marks) and "opencores" not in line][-6:]
         self.process.kill()
         self.process.wait()
         self.folder.cleanup()
+
+    def cut_power(self):
+        """Pulls the plug, then plugs the clock back in."""
+        self.process.kill()
+        self.process.wait()
+        self.lines = []
+        self._power_on()
+
+    def pair(self) -> client.Clock:
+        def read_code():
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                codes = [line.split()[-1] for line in self.lines if "pairing code" in line]
+                if codes:
+                    return codes[-1]
+                time.sleep(0.1)
+            raise AssertionError("no pairing code")
+        phone = client.Clock("127.0.0.1", self.port)
+        phone.pair(read_code, "emulated phone")
+        return phone
 
     @property
     def starts(self) -> int:
@@ -165,6 +195,11 @@ def frozen():
     return undone(("", "hang"), STATE_UNDEFINED, 4)
 
 
+def blind():
+    """firmware whose display freezes: undone"""
+    return undone(("", "blind"), STATE_UNDEFINED, 4)
+
+
 def offline():
     """firmware that never gets online: undone"""
     return undone(("", "offline"), STATE_UNDEFINED, 2)
@@ -225,18 +260,158 @@ def refusals():
         return clock, "4 refusals"
 
 
+def expect_refusal(status: int, call, *arguments):
+    try:
+        call(*arguments)
+    except client.Refused as refusal:
+        assert refusal.status == status, f"expected {status}, got {refusal.status}: {refusal}"
+    else:
+        raise AssertionError(f"accepted: {arguments}")
+
+
+def pairing():
+    """only a paired phone can change the clock, and it needs the code on display"""
+    with Clock() as clock:
+        clock.wait("start", lambda s: True)
+        stranger = client.Clock("127.0.0.1", clock.port)
+        changes = [("PATCH", "/settings", {"on": False}), ("PUT", "/scenes/x", {"name": "x"}), ("DELETE", "/scenes/x", None),
+                   ("PUT", "/calibration", {"order": None}), ("POST", "/calibration/light", {"led": 1}), ("DELETE", "/pair", None)]
+        for token in ("", "0" * 32):
+            stranger.token = token
+            for change in changes:
+                expect_refusal(401, stranger.request, *change)
+            try:
+                with client.Live(stranger) as live:
+                    live.receive()
+                raise AssertionError("live view open to anyone")
+            except ConnectionError as error:
+                assert "4401" in str(error), error
+        expect_refusal(410, stranger.request, "POST", "/pair/confirm", {"code": "0000"})
+        stranger.request("POST", "/pair")
+        time.sleep(0.5)
+        code = [line.split()[-1] for line in clock.lines if "pairing code" in line][-1]
+        wrong = f"{(int(code) + 1) % 10000:04d}"
+        for expected in (403, 403, 403, 403, 410):
+            expect_refusal(expected, stranger.request, "POST", "/pair/confirm", {"code": wrong})
+        expect_refusal(410, stranger.request, "POST", "/pair/confirm", {"code": code})
+        expect_refusal(429, stranger.request, "POST", "/pair")
+
+        clock.cut_power()
+        clock.wait("restart", lambda s: True)
+        phone = clock.pair()
+        assert phone.request("GET", "/state")["paired"]
+        phone.request("DELETE", "/pair")
+        expect_refusal(401, phone.request, "PATCH", "/settings", {"on": False})
+        assert clock.state()["settings"]["on"]
+        return clock, "15 intrusions refused"
+
+
+def memory():
+    """settings, scenes, calibration and pairing survive a power cut"""
+    with Clock() as clock:
+        clock.wait("start", lambda s: True)
+        phone = clock.pair()
+        order = [13, 12, 11, 10, 9, 8, 7, 0, 1, 2, 3, 4, 5, 6]
+        phone.request("PUT", "/calibration", {"order": order})
+        expect_refusal(400, phone.request, "PUT", "/calibration", {"order": [0] * 14})
+        phone.request("PATCH", "/settings", {"brightness": 71, "transition": "wipe", "night": {"from": 1380}})
+        for i in range(12):
+            colors = [f"#{i * 20:02x}{c * 18:02x}80" for c in range(14)]
+            phone.request("PUT", f"/scenes/mine-{i}", {"name": f"Scène numéro {i} ☀", "boxes": {"effect": "paint", "colors": colors}})
+        expect_refusal(400, phone.request, "PUT", "/scenes/one-more", {"name": "too many"})
+        expect_refusal(400, phone.request, "PUT", "/scenes/ocean", {"name": "built-in"})
+        phone.request("DELETE", "/scenes/mine-3")
+        phone.request("PATCH", "/settings", {"scene": "mine-7"})
+        before = phone.request("GET", "/state")["settings"], phone.request("GET", "/scenes")
+        clock.wait("everything written to flash", lambda s: s["saved"], 20)
+        for _ in range(2):
+            clock.cut_power()
+            clock.wait("restart", lambda s: True)
+            after = phone.request("GET", "/state")
+            for what, old, new in zip(("settings", "scenes"), before, (after["settings"], phone.request("GET", "/scenes"))):
+                assert old == new, f"forgotten {what}: {json.dumps(old)[:300]} became {json.dumps(new)[:300]}"
+            assert after["boxesMapped"] and after["paired"]
+        assert before[0]["scene"]["name"] == "Scène numéro 7 ☀" and len(before[1]["saved"]) == 11
+        return clock, f"{after['memory']['free'] // 1024} KB free"
+
+
+def bad_settings():
+    """settings that crash the clock: it starts without them, and keeps its firmware"""
+    with Clock(("settings", "")) as clock:
+        state = clock.wait_confirmed("app0")
+        assert clock.starts == 3 and "lastRollback" not in state["boot"], state["boot"]
+        return clock, f"{clock.starts} starts"
+
+
+def live_view():
+    """live view: smooth, instant, and phones that vanish do not disturb the others"""
+    with Clock() as clock:
+        clock.wait_confirmed("app0")
+        phone = clock.pair()
+        with client.Live(phone) as live:
+            assert live.receive()["settings"]["scene"]["id"] == "classic"
+            for i in range(12):  # phones leaving the Wi-Fi without a goodbye
+                gone = client.Live(phone)
+                gone.socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                if i % 3 == 0:
+                    gone.socket.sendall(b"\x81\xfe\x07")  # in the middle of a message
+                gone.socket.close()
+                live.send(b"", 9)  # what the app does to stay connected
+                time.sleep(0.2)
+            started, images = time.time(), 0
+            while time.time() - started < 6:
+                images += isinstance(live.receive(), bytes)
+            assert images / 6 > 10, f"{images / 6:.0f} images per second"
+
+            delays = []
+            for i in itertools.count():  # a finger dragged on a slider
+                sent = time.time()
+                live.send({"brightness": i % 100, "scene": {"digits": {"effect": "paint", "colors": [f"#{i:02x}00ff"]}}})
+                while not isinstance(message := live.receive(), dict):
+                    pass
+                delays.append(time.time() - sent)
+                assert message["settings"]["brightness"] == i % 100, message
+                if i == 100:
+                    break
+            for bad in ({"brightness": 200}, {"scene": "nope"}, 12):
+                live.send(bad)
+                while not isinstance(message := live.receive(), dict):
+                    pass
+                assert "error" in message, message
+            live.send(b"{not json")
+            while not isinstance(message := live.receive(), dict):
+                pass
+            assert message["error"] == "invalid JSON"
+        state = clock.wait("still running", lambda s: True)
+        assert clock.starts == 1, "it restarted"
+        return clock, (f"{images / 6:.0f} images/s, {sorted(delays)[50] * 1000:.0f} ms per change "
+                       f"({max(delays) * 1000:.0f} at worst), {state['memory']['free'] // 1024} KB free")
+
+
 SCENARIOS = [healthy, crash_old_bootloader, crash_recent_bootloader, vanishing_clients, frozen, offline, update_http, update_legacy,
-             bad_update, refusals]
+             bad_update, refusals, blind, pairing, memory, bad_settings, live_view]
+
+
+# Crashes of QEMU, not of the firmware: version 1.1.0, stable on the real clock, has them just as often.
+QEMU_CRASHES = ("Cache disabled but cached memory region accessed", "Interrupt wdt timeout")
 
 
 def play(scenario):
-    started = time.time()
-    try:
-        _clock, detail = scenario()
-        return scenario, True, detail, time.time() - started
-    except BaseException as error:  # noqa: BLE001  SystemExit included
-        where = traceback.extract_tb(error.__traceback__)[1]
-        return scenario, False, f"{type(error).__name__}: {error} (line {where.lineno})", time.time() - started
+    started, glitches = time.time(), 0
+    while True:
+        try:
+            _clock, detail = scenario()
+            passed = True
+        except BaseException as error:  # noqa: BLE001  SystemExit included
+            console = getattr(error, "console", [])
+            if glitches < 2 and any(crash in line for line in console for crash in QEMU_CRASHES):
+                glitches += 1
+                continue
+            where = traceback.extract_tb(error.__traceback__)[1]
+            passed, detail = False, f"{type(error).__name__}: {error} (line {where.lineno}) {console}"
+        if glitches:
+            detail += f", played {glitches + 1} times because QEMU crashed"
+        return scenario, passed, detail, time.time() - started
 
 
 def main() -> int:

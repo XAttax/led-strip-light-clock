@@ -63,9 +63,10 @@ void startNetwork() {
 
 bool online() { return gotAddress && strcmp(fault, "offline") != 0; }
 
-void misbehave() {
+void misbehave(bool defaults) {
     if (millis() < 1000) return;
     if (strcmp(fault, "crash") == 0) abort();
+    if (strcmp(fault, "settings") == 0 && !defaults) abort();
     // Blocked for ever rather than spinning: a busy loop also starves QEMU's own input and output,
     // which then makes the healthy firmware look faulty.
     if (strcmp(fault, "hang") == 0) vTaskDelay(portMAX_DELAY);
@@ -78,7 +79,9 @@ extern "C" uint16_t analogRead(uint8_t) { return 2000; }
 extern "C" void analogReadResolution(uint8_t) {}
 
 // -Wl,--wrap=espShow: the frame is ready, there is just no LED to receive it.
-extern "C" void __wrap_espShow(uint8_t, uint8_t*, uint32_t, boolean) {}
+extern "C" void __wrap_espShow(uint8_t, uint8_t*, uint32_t, boolean) {
+    if (strcmp(fault, "blind") == 0) vTaskDelay(portMAX_DELAY);
+}
 
 // -Wl,--wrap=esp_restart_noos: every restart, crash included, ends up here.
 extern "C" void __real_esp_restart_noos();

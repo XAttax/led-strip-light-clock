@@ -13,9 +13,14 @@ The firmware is written in C++17 for the Arduino framework and built with Platfo
 ## Features
 
 - **Giant 4-digit display**: each digit is a seven-segment shape made of 9 LEDs per segment (252 LEDs total).
-- **Ambient boxes**: 14 more LEDs light the 7x2 shelves formed by the segments.
+- **Display cases**: the segments form 7x2 boxes, each with an LED at the top that lights the object inside, in its own
+  colour or white. They can also join the animation, or beat as the ":".
+- **Animated scenes**: Classic, Sunset, Ocean, Aurora, Embers, Forest, Christmas, Candle, and your own. Digits and boxes
+  share the same space, so light flows across the whole clock at 60 images per second.
 - **Automatic time**: synchronised over NTP, with the European summer and winter time dates.
-- **Adaptive brightness**: a photoresistor measures the ambient light, and the display dims down at night.
+- **Adaptive brightness**: a photoresistor measures the ambient light. At night, the digits turn to a very dim amber.
+- **Safe by design**: the current of the digits is limited to what their wiring carries, whatever the colours.
+- **Remote control**: an HTTP and WebSocket API, reserved to phones paired with a code that the clock displays.
 - **Updates that undo themselves**: a firmware that crashes, freezes or never gets online is replaced by the
   previous one, without any physical access to the board.
 - **Wi-Fi fallback**: when the clock cannot join the Wi-Fi, it opens its own `Horloge-Setup` network with a page
@@ -42,24 +47,29 @@ Default pin assignment (see `firmware/include/Board.h` to change it):
 
 | Path | Content |
 | --- | --- |
-| `firmware/lib/ClockCore/` | Hardware-free logic: digit shapes, brightness, time zone, rollback rules. Tested on the PC. |
-| `firmware/src/Display.*` | Draws the digits and the boxes. |
+| `firmware/lib/ClockCore/` | Hardware-free logic: rendering, scenes, current limiter, settings, pairing, rollback rules. Tested on the PC. |
+| `firmware/src/Display.*` | Draws the digits and the boxes, in its own task. |
+| `firmware/src/Model.*` | Settings, saved scenes and calibration, kept in flash. |
+| `firmware/src/Api.*`, `Live.*`, `Access.*` | HTTP API, live WebSocket, paired phones. |
 | `firmware/src/Network.*` | Wi-Fi, mDNS and the `Horloge-Setup` fallback. |
 | `firmware/src/Http.*` | HTTP server, in its own task so that no client can ever freeze the display. |
 | `firmware/src/FirmwareUpdate.*` | Signed updates over HTTP, plus ArduinoOTA. |
 | `firmware/src/BootGuard.*` | Returns to the previous firmware when the current one misbehaves. |
 | `firmware/emulator/` | Stand-ins for the hardware that QEMU does not emulate. |
 | `firmware/test/` | Unit tests. |
-| `scripts/` | Update, emulation and build tools. |
+| `scripts/` | Remote control, update, emulation and build tools. |
 
-## HTTP API
+## Controlling the clock
 
-| Request | Answer |
-| --- | --- |
-| `GET /api/v1/state` | Version, time, brightness, Wi-Fi, memory, last restart, flash layout |
-| `GET /api/v1/crash` | Report of the last crash, when the flash has a `coredump` partition |
-| `GET /api/v1/firmware` | Whether an update is possible, and the nonce that signs it |
-| `POST /api/v1/firmware` | Installs a firmware signed with the OTA password (see `scripts/ota_push.py`) |
+The API is described in [docs/protocol.md](docs/protocol.md). From the command line:
+
+```sh
+python3 scripts/clock.py pair              # type the code that the clock shows
+python3 scripts/clock.py calibrate         # once: tell which box is which
+python3 scripts/clock.py scene ocean
+python3 scripts/clock.py set brightness=70 transition=wipe
+python3 scripts/clock.py watch             # live view in the terminal
+```
 
 ## Getting started
 
@@ -79,7 +89,7 @@ Default pin assignment (see `firmware/include/Board.h` to change it):
 
 ```sh
 python3 scripts/ota_push.py                    # dry run: finds the clock, sends nothing
-python3 scripts/ota_push.py --confirm 1.1.0    # uploads that version and checks the result
+python3 scripts/ota_push.py --confirm 2.0.0    # uploads that version and checks the result
 ```
 
 ### Tests
@@ -90,7 +100,7 @@ pio run -e emulated && python3 scripts/emulate.py      # the real firmware in an
 ```
 
 The second one needs [Espressif's QEMU](https://github.com/espressif/qemu/releases). It covers startup, updates,
-and recovery from crashes, freezes, network loss and vanishing clients.
+pairing, power cuts, and recovery from crashes, freezes, network loss and vanishing clients.
 
 ## Build gallery
 

@@ -24,6 +24,8 @@ enum Segment : uint8_t {
 
 constexpr uint8_t kBlank = 0;
 constexpr uint8_t kDash = G;
+constexpr uint8_t kC = A | D | E | F, kO = C | D | E | G, kN = C | E | G;  // "Conn"
+constexpr uint8_t kU = B | C | D | E | F, kP = A | B | E | F | G;           // "UP"
 
 constexpr uint8_t kDigits[10] = {
     A | B | C | D | E | F,      // 0

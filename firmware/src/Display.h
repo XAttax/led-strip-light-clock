@@ -1,30 +1,76 @@
 #pragma once
 
 #include <Adafruit_NeoPixel.h>
+#include <Arduino.h>
 #include <AmbientLight.h>
 #include <Board.h>
+#include <Output.h>
+#include <Renderer.h>
 
-// Draws the time on the digits and the ambient light in the boxes.
+#include <atomic>
+#include <functional>
+#include <mutex>
+
+#include "Model.h"
+
+// Draws 60 images per second in its own task, so that nothing else can make the animations stutter.
 class Display {
 public:
-    void begin();
-    void loop();
+    explicit Display(const Model& model) : m_model(model) {}
 
-    const AmbientLight& ambient() const { return m_ambient; }
-    uint8_t brightness() const { return m_shown; }
+    using NoticeSource = std::function<Notice(uint32_t now)>;
+    void begin(NoticeSource notice);
+    void setSetupMode(bool setup) { m_setupMode = setup; }
+
+    struct Status {
+        int sensor = 0;
+        float level = 0;  // of the digits, 0..1
+        bool night = false;
+        float digitAmps = 0;
+        bool limited = false;
+        float averageMs = 0;  // to compute and send one image
+        float worstMs = 0;    // since the previous call
+        uint32_t images = 0;
+        uint32_t freeStack = 0;
+    };
+    Status status();
+    bool drawing() const { return millis() - m_lastImageAt < 1000; }  // false when it froze
+
+    // What the clock shows, for the live view of the app: see docs/protocol.md.
+    static constexpr size_t kLiveSize = 4 + (geometry::kDigitLeds + geometry::kBoxes) * 3;
+    using Live = std::array<uint8_t, kLiveSize>;
+    void setLiveWanted(bool wanted) { m_liveWanted = wanted; }
+    uint32_t liveCount() const { return m_liveCount; }
+    void copyLive(Live& out);
 
 private:
-    void readSensor(int hour);
-    void draw(const struct tm* now);
-    void drawDigit(uint8_t position, uint8_t segments, uint32_t color);
+    void run();
+    void draw(uint32_t now);
+    void readSensor(int minuteOfDay);
+    void send(bool refresh);
+    void captureLive(uint32_t now);
 
+    const Model& m_model;
+    NoticeSource m_notice;
+    std::atomic<bool> m_setupMode{false};
+    std::atomic<uint32_t> m_lastImageAt{0};
+
+    // Only used by the drawing task.
     Adafruit_NeoPixel m_digits{board::kDigitLeds, board::kDigitsPin, NEO_GRB + NEO_KHZ800};
     Adafruit_NeoPixel m_boxes{board::kBoxLeds, board::kBoxesPin, NEO_GRB + NEO_KHZ800};
     AmbientLight m_ambient;
-    float m_brightness = 30;
-    uint8_t m_shown = 0;
-    int m_lastMinute = -2;
-    uint32_t m_lastSample = 0;
-    uint32_t m_lastFrame = 0;
-    uint32_t m_lastDraw = 0;
+    Renderer m_renderer;
+    Settings m_settings;
+    Output::BoxOrder m_boxOrder{};
+    uint32_t m_revision = 0;
+    Frame m_frame;
+    Output m_output;
+    uint32_t m_lastSample = 0, m_lastRefresh = 0, m_lastLive = 0;
+
+    // Shared with the other tasks.
+    std::mutex m_lock;
+    Status m_status;
+    Live m_live{};
+    std::atomic<bool> m_liveWanted{false};
+    std::atomic<uint32_t> m_liveCount{0};
 };

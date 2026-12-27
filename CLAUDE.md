@@ -32,8 +32,12 @@ The user gave free rein on the code and the HTTP API: no need to stay compatible
 - Partition table read from the clock: two 0x140000 app slots, a 0x170000 `spiffs` data partition, **no
   coredump partition** (so `/api/v1/crash` stays empty on the real clock). It cannot change over OTA.
 - The clock gets its address by DHCP (192.168.1.22 on 2026-12-27) and announces itself as `horloge.local`.
-- Digit 0 is the rightmost one (minute units). Segment order along the strip: b a f g c d e, 9 LEDs each.
-- The wiring order of the 14 box LEDs is unknown until the user runs the calibration.
+- Digit 0 is the rightmost one (minute units). The strip runs through each digit in one stroke, 9 LEDs per segment:
+  up b, left a, down f, right g, down c, left d, up e (read from the arrows in docs/images/02.jpg).
+- The clock is a regular grid of 7 x 2 square boxes whose edges are the segments: see `Geometry.h`.
+- The 14 boxes are **display cases for objects**. Each has a single LED at the top, that lights the inside. They are not
+  pixels: no animation there unless the user asks for it (`boxLight.followScene`).
+- The user calibrated the wiring order of the box LEDs on 2026-12-27. It is stored in the clock, not in the code.
 - The clock hangs in the living room.
 
 ## Commands
@@ -44,7 +48,14 @@ PlatformIO lives in `~/.platformio/penv/bin/pio`.
 - `pio run -e emulated && python3 scripts/emulate.py` runs the real firmware in QEMU: startup, API, updates,
   rollbacks. **Always run it before proposing an update.** `--serve 8080` keeps an emulated clock running.
 - `pio run -e clock` build the firmware
+- `python3 scripts/clock.py` controls the clock (pairing, scenes, calibration, live view). Its token is in `~/.config/ledclock`
 - `python3 scripts/ota_push.py` dry run of an update (`--confirm X.Y.Z` really uploads: needs approval)
 
-Anything that can block must stay out of the main loop: it draws, and a watchdog restarts the clock when it
-stalls for 15 s. That is why HTTP runs in its own task (`Http.h`) instead of Arduino's `WebServer`.
+The display task (`Display`), the main loop and the HTTP server are three separate tasks. A watchdog restarts the clock
+when one of the first two stalls for 15 s. Take a `FlashGuard` around every flash write: the LEDs glitch otherwise.
+The app and the clock talk as described in `docs/protocol.md`: keep it up to date.
+
+QEMU itself crashes a healthy firmware now and then, whatever its version: 13 of 176 runs of 1.1.0, which is stable on the
+wall, and 14 of 176 runs of 2.0.0. `emulate.py` knows the two signatures and plays the scenario again, saying so:
+`Cache disabled` in `call_start_cpu1`, before any of our code, and `Interrupt wdt timeout` with both cores idle.
+On the real clock, either one would be a real problem.

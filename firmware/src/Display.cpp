@@ -1,89 +1,156 @@
 #include "Display.h"
 
 #include <Arduino.h>
-#include <Glyphs.h>
+#include <esp_task_wdt.h>
+#include <sys/time.h>
 
 #include <algorithm>
 #include <cmath>
 #include <ctime>
 
+#include "FlashGuard.h"
+
+static_assert(board::kDigitLeds == geometry::kDigitLeds && board::kBoxLeds == geometry::kBoxes, "wiring");
+
 namespace {
 
-constexpr uint32_t kHourColor = 0xe02914;
-constexpr uint32_t kMinuteColor = 0x2196f3;
-constexpr uint32_t kBoxColor = 0x0089c5;
-
+constexpr uint32_t kFrameMs = 16;
 constexpr uint32_t kSampleMs = 100;
-constexpr uint32_t kFrameMs = 40;
+constexpr uint32_t kLiveMs = 60;  // one image out of four
 constexpr uint32_t kRefreshMs = 1000;  // hides a glitch on the data line within a second
-constexpr float kFadePerFrame = 2;
 constexpr time_t kClockSet = 1'700'000'000;  // anything earlier means that NTP has not answered yet
 
 }  // namespace
 
-void Display::begin() {
+void Display::begin(NoticeSource notice) {
+    m_notice = std::move(notice);
     analogReadResolution(12);
+    m_ambient.addSample(analogRead(board::kSensorPin));
     m_digits.begin();
     m_boxes.begin();
-    m_digits.show();
-    m_boxes.show();
-    m_ambient.addSample(analogRead(board::kSensorPin));
+    // Same core as the main loop, but a higher priority: the network has the other core.
+    xTaskCreatePinnedToCore([](void* self) { static_cast<Display*>(self)->run(); }, "display", 6144, this, 3, nullptr, 1);
 }
 
-void Display::readSensor(int hour) {
+void Display::run() {
+    esp_task_wdt_add(nullptr);  // a frozen display restarts the clock, like a frozen main loop
+    TickType_t wake = xTaskGetTickCount();
+    for (;;) {
+        draw(millis());
+        esp_task_wdt_reset();
+        if (xTaskGetTickCount() - wake > pdMS_TO_TICKS(kFrameMs)) {  // late: skip images, do not catch up
+            wake = xTaskGetTickCount();
+            vTaskDelay(1);  // always leave some time to the main loop
+        } else {
+            vTaskDelayUntil(&wake, pdMS_TO_TICKS(kFrameMs));
+        }
+    }
+}
+
+void Display::readSensor(int minuteOfDay) {
     if (millis() - m_lastSample < kSampleMs) return;
     m_lastSample = millis();
     m_ambient.addSample(analogRead(board::kSensorPin));
-    m_ambient.updateNight(hour);
+    m_ambient.updateNight(m_settings.night.includes(minuteOfDay));
 }
 
-void Display::loop() {
-    const time_t seconds = time(nullptr);
-    const bool known = seconds > kClockSet;
-    struct tm now {};
-    localtime_r(&seconds, &now);
-    readSensor(known ? now.tm_hour : -1);
-
-    const uint32_t ms = millis();
-    if (ms - m_lastFrame < kFrameMs) return;
-    m_lastFrame = ms;
-
-    const float target = m_ambient.night() ? 1 : m_ambient.targetBrightness();
-    m_brightness += std::clamp(target - m_brightness, -kFadePerFrame, kFadePerFrame);
-
-    uint8_t level = lroundf(m_brightness);
-    if (!known) {  // four breathing dashes until the time is known
-        level = std::max(2L, lroundf(m_brightness * (0.55f + 0.45f * sinf(ms / 500.0f))));
+void Display::draw(uint32_t now) {
+    const uint32_t started = micros();
+    if (const uint32_t revision = m_model.revision(); revision != m_revision) {
+        m_revision = revision;
+        m_settings = m_model.settings();
+        m_boxOrder = m_model.boxOrder();
+        m_renderer.apply(m_settings);
     }
-    const int minute = known ? now.tm_hour * 60 + now.tm_min : -1;
-    if (level == m_shown && minute == m_lastMinute && ms - m_lastDraw < kRefreshMs) return;
-    m_shown = level;
-    m_lastMinute = minute;
-    m_lastDraw = ms;
-    draw(known ? &now : nullptr);
+
+    Moment moment;
+    moment.ms = now;
+    timeval clock{};
+    gettimeofday(&clock, nullptr);
+    if (clock.tv_sec > kClockSet) {
+        tm local{};
+        localtime_r(&clock.tv_sec, &local);
+        moment.minuteOfDay = local.tm_hour * 60 + local.tm_min;
+        moment.second = local.tm_sec + clock.tv_usec / 1e6f;
+    }
+    readSensor(moment.minuteOfDay);
+    moment.night = m_ambient.night();
+    moment.level = m_settings.autoBrightness || moment.night ? m_ambient.level(m_settings.brightness)
+                                                             : AmbientLight::fixedLevel(m_settings.brightness);
+    moment.setup = m_setupMode;
+    moment.boxesMapped = m_model.boxesMapped();
+    moment.notice = m_notice(now);
+
+    m_renderer.render(moment, m_frame);
+    m_output.encode(m_frame, m_boxOrder);
+    if (m_liveWanted) captureLive(now);
+
+    const bool refresh = now - m_lastRefresh >= kRefreshMs;
+    if (refresh) m_lastRefresh = now;
+    send(refresh);
+    m_lastImageAt = millis();
+
+    const float ms = (micros() - started) / 1000.0f;
+    std::lock_guard<std::mutex> lock(m_lock);
+    m_status.sensor = lroundf(m_ambient.reading());
+    m_status.level = m_frame.digitLevel;
+    m_status.night = moment.night;
+    m_status.digitAmps = m_output.digitAmps;
+    m_status.limited = m_output.limited;
+    m_status.averageMs += (ms - m_status.averageMs) * 0.02f;
+    m_status.worstMs = std::max(m_status.worstMs, ms);
+    m_status.images++;
+    if (refresh) m_status.freeStack = uxTaskGetStackHighWaterMark(nullptr);
 }
 
-void Display::draw(const struct tm* now) {
-    uint8_t shapes[board::kDigits] = {glyphs::kDash, glyphs::kDash, glyphs::kDash, glyphs::kDash};
-    if (now) {
-        shapes[0] = glyphs::digit(now->tm_min % 10);
-        shapes[1] = glyphs::digit(now->tm_min / 10);
-        shapes[2] = glyphs::digit(now->tm_hour % 10);
-        shapes[3] = glyphs::digit(now->tm_hour / 10);
+void Display::send(bool refresh) {
+    const auto differs = [](Adafruit_NeoPixel& strip, const uint8_t* bytes, size_t size) {
+        return memcmp(strip.getPixels(), bytes, size) != 0;
+    };
+    const bool digits = refresh || differs(m_digits, m_output.digits.data(), m_output.digits.size());
+    const bool boxes = refresh || differs(m_boxes, m_output.boxes.data(), m_output.boxes.size());
+    if (!digits && !boxes) return;
+    FlashGuard guard(pdMS_TO_TICKS(200));
+    if (!guard) return;  // a long write is going on: the next image will do
+    if (digits) {
+        memcpy(m_digits.getPixels(), m_output.digits.data(), m_output.digits.size());
+        m_digits.show();
     }
-    m_digits.setBrightness(m_shown);
-    m_digits.clear();
-    for (uint8_t i = 0; i < board::kDigits; i++) drawDigit(i, shapes[i], i < 2 ? kMinuteColor : kHourColor);
-    m_digits.show();
-
-    m_boxes.setBrightness(m_ambient.night() && m_shown <= 1 ? 0 : m_shown + 50);
-    m_boxes.fill(m_ambient.night() && m_shown <= 1 ? 0 : kBoxColor);
-    m_boxes.show();
+    if (boxes) {
+        memcpy(m_boxes.getPixels(), m_output.boxes.data(), m_output.boxes.size());
+        m_boxes.show();
+    }
 }
 
-void Display::drawDigit(uint8_t position, uint8_t segments, uint32_t color) {
-    const uint16_t first = position * board::kSegmentsPerDigit * board::kLedsPerSegment;
-    for (uint8_t s = 0; s < board::kSegmentsPerDigit; s++) {
-        if (segments & (1 << s)) m_digits.fill(color, first + s * board::kLedsPerSegment, board::kLedsPerSegment);
-    }
+void Display::captureLive(uint32_t now) {
+    if (now - m_lastLive < kLiveMs) return;
+    m_lastLive = now;
+    const auto eye = [](float level) { return static_cast<uint8_t>(lroundf(std::pow(level, 1 / 2.2f) * 255)); };
+    std::lock_guard<std::mutex> lock(m_lock);
+    uint8_t* out = m_live.data();
+    *out++ = 1;  // format
+    *out++ = m_frame.soloBox >= 0 ? 1 + m_frame.soloBox : 0;
+    *out++ = eye(m_frame.digitLevel);
+    *out++ = eye(m_frame.boxLevel);
+    const auto add = [&](const Rgb& color) {
+        const Rgb8 c = toSrgb(color);
+        *out++ = c.r;
+        *out++ = c.g;
+        *out++ = c.b;
+    };
+    for (const Rgb& c : m_frame.digits) add(c);
+    for (const Rgb& c : m_frame.boxes) add(c);
+    m_liveCount++;
+}
+
+void Display::copyLive(Live& out) {
+    std::lock_guard<std::mutex> lock(m_lock);
+    out = m_live;
+}
+
+Display::Status Display::status() {
+    std::lock_guard<std::mutex> lock(m_lock);
+    const Status status = m_status;
+    m_status.worstMs = 0;
+    return status;
 }

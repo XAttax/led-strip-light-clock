@@ -8,6 +8,7 @@ void startNetwork();
 bool online();
 
 // Provokes the fault that scripts/emulate.py planted for this firmware slot, if any.
-void misbehave();
+// `defaults`: the firmware ignored its stored settings.
+void misbehave(bool defaults);
 
 }  // namespace emulator

@@ -1,18 +1,18 @@
 #include <Arduino.h>
-#include <ArduinoJson.h>
-#include <BuildConfig.h>
 #include <LocalTime.h>
-#include <WiFi.h>
-#include <esp_ota_ops.h>
 #include <esp_task_wdt.h>
 #ifdef EMULATED
 #include <Emulator.h>
 #endif
 
+#include "Access.h"
+#include "Api.h"
 #include "BootGuard.h"
 #include "Display.h"
 #include "FirmwareUpdate.h"
 #include "Http.h"
+#include "Live.h"
+#include "Model.h"
 #include "Network.h"
 
 namespace {
@@ -26,57 +26,24 @@ constexpr uint32_t kWatchdogSeconds = 15;
 http::Server server;
 Network network;
 FirmwareUpdate firmwareUpdate;
-Display display;
+Model model;
+Access phones;
+Display display{model};
+Api api{model, display, phones};
+Live live{model, display, phones};
 
-esp_err_t sendState(httpd_req_t* request) {
-    JsonDocument doc;
-    doc["version"] = FIRMWARE_VERSION;
-    doc["uptime"] = millis() / 1000;
-
-    const time_t now = time(nullptr);
-    struct tm local {};
-    localtime_r(&now, &local);
-    char text[32];
-    strftime(text, sizeof text, "%Y-%m-%dT%H:%M:%S%z", &local);
-    doc["time"] = text;
-
-    JsonObject light = doc["light"].to<JsonObject>();
-    light["sensor"] = lroundf(display.ambient().reading());
-    light["brightness"] = display.brightness();
-    light["night"] = display.ambient().night();
-
-    JsonObject wifi = doc["wifi"].to<JsonObject>();
-    wifi["ip"] = WiFi.localIP().toString();
-    wifi["mac"] = WiFi.macAddress();
-    wifi["rssi"] = WiFi.RSSI();
-
-    JsonObject memory = doc["memory"].to<JsonObject>();
-    memory["free"] = ESP.getFreeHeap();
-    memory["lowest"] = ESP.getMinFreeHeap();
-    memory["largestBlock"] = ESP.getMaxAllocHeap();
-
-    bootguard::describe(doc["boot"].to<JsonObject>());
-
-    JsonObject board = doc["board"].to<JsonObject>();
-    board["chip"] = ESP.getChipModel();
-    board["revision"] = ESP.getChipRevision();
-    board["flash"] = ESP.getFlashChipSize();
-    JsonArray partitions = board["partitions"].to<JsonArray>();
-    for (auto it = esp_partition_find(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, nullptr); it;
-         it = esp_partition_next(it)) {
-        const esp_partition_t* p = esp_partition_get(it);
-        JsonObject entry = partitions.add<JsonObject>();
-        entry["label"] = String(p->label);
-        entry["address"] = p->address;
-        entry["size"] = p->size;
+Notice currentNotice(uint32_t now) {
+    Notice notice;
+    if (const int percent = firmwareUpdate.progress(); percent >= 0) {
+        notice.kind = Notice::Update;
+        notice.value = percent;
+    } else if (phones.pairing(now, notice.value, notice.progress)) {
+        notice.kind = Notice::Code;
+    } else if (const int led = api.soloBox(now); led >= 0) {
+        notice.kind = Notice::Calibration;
+        notice.value = led;
     }
-    return http::sendJson(request, doc);
-}
-
-esp_err_t sendCrash(httpd_req_t* request) {
-    JsonDocument doc;
-    bootguard::describeLastCrash(doc.to<JsonObject>());
-    return http::sendJson(request, doc);
+    return notice;
 }
 
 }  // namespace
@@ -86,11 +53,13 @@ void setup() {
     esp_task_wdt_init(kWatchdogSeconds, true);
     enableLoopWDT();
 
-    display.begin();
+    model.begin(bootguard::recentCrashes() >= 2);
+    display.begin(currentNotice);
     network.begin();
     server.begin();
-    server.on(HTTP_GET, "/api/v1/state", sendState);
-    server.on(HTTP_GET, "/api/v1/crash", sendCrash);
+    phones.begin(server);
+    api.begin(server);
+    live.begin(server);
     network.serve(server);
     firmwareUpdate.begin(server);
     configTzTime(kTimezone, "pool.ntp.org", "time.google.com");
@@ -98,11 +67,14 @@ void setup() {
 
 void loop() {
 #ifdef EMULATED
-    emulator::misbehave();
+    emulator::misbehave(bootguard::recentCrashes() >= 2);
 #endif
     network.loop();
     firmwareUpdate.loop();
-    display.loop();
-    bootguard::loop(network.online(), network.setupInUse());
+    display.setSetupMode(network.setupMode());
+    model.loop();
+    live.loop();
+    // A firmware that shows nothing is not healthy, even if everything else works.
+    if (display.drawing()) bootguard::loop(network.online(), network.setupInUse());
     delay(2);
 }

@@ -119,7 +119,11 @@ void Network::loop() {
         if (m_setup && !setupInUse()) closeSetup();
         if (!m_announced) {
             m_announced = true;
-            if (MDNS.begin(kHostname)) MDNS.addService("ledclock", "tcp", 80);
+            if (MDNS.begin(kHostname)) {
+                MDNS.addService("ledclock", "tcp", 80);  // how the app finds the clock
+                MDNS.addServiceTxt("ledclock", "tcp", "version", FIRMWARE_VERSION);
+                MDNS.addServiceTxt("ledclock", "tcp", "mac", WiFi.macAddress().c_str());
+            }
         }
         return;
     }
