@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonObject
 val ProtocolJson = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
+    explicitNulls = false  // what an older clock does not know is not sent to it
 }
 
 /** An sRGB colour, "#rrggbb" in JSON. */
@@ -62,14 +63,39 @@ data class Scene(
 data class Scenes(val builtIn: List<Scene> = emptyList(), val saved: List<Scene> = emptyList())
 
 @Serializable
-data class BoxLight(val followScene: Boolean = false, val colors: List<Rgb> = listOf(Rgb(0x00c2e4))) {
+data class BoxLight(
+    val followScene: Boolean = false,
+    val colors: List<Rgb> = listOf(Rgb(0x00c2e4)),
+    /** One for all or one per box, see CaseEffects. These three are absent before version 2.4 of the firmware. */
+    val effects: List<String>? = null,
+    /** Museum: how many seconds each box has the full light. 0: they all have it. */
+    val spotlight: Int? = null,
+    val wave: Boolean? = null,
+) {
     /** One colour per box, however many the clock remembers. */
     val all get() = List(Geometry.BOXES) { colors[if (colors.size >= Geometry.BOXES) it else it * colors.size / Geometry.BOXES] }
 
     fun paint(boxes: Set<Int>, color: Rgb): BoxLight {
-        val painted = all.mapIndexed { i, old -> if (boxes.isEmpty() || i in boxes) color else old }
-        return BoxLight(false, if (painted.distinct().size == 1) painted.take(1) else painted)
+        fun chosen(box: Int) = boxes.isEmpty() || box in boxes
+        val painted = all.mapIndexed { i, old -> if (chosen(i)) color else old }
+        // A rainbow hides the colour that the user has just chosen.
+        val kept = effects?.let { List(Geometry.BOXES) { i -> effectOf(i).takeUnless { it == CaseEffects.RAINBOW && chosen(i) } ?: CaseEffects.STEADY } }
+        return copy(followScene = false, colors = shorten(painted), effects = kept?.let(::shorten))
     }
+
+    fun effectOf(box: Int) = effects?.let { it.getOrNull(box) ?: it.firstOrNull() } ?: CaseEffects.STEADY
+
+    /** The colours stay, except for the boxes that were off. `shown`: the current ones, when a scene has them. */
+    fun animate(boxes: Set<Int>, effect: String, shown: List<Rgb> = all): BoxLight {
+        fun chosen(box: Int) = boxes.isEmpty() || box in boxes
+        val lit = shown.mapIndexed { i, old ->
+            if (chosen(i) && old.value == 0 && effect != CaseEffects.STEADY) CaseEffects.typicalColor(effect) else old
+        }
+        val lives = List(Geometry.BOXES) { if (chosen(it)) effect else effectOf(it) }
+        return copy(followScene = false, colors = shorten(lit), effects = shorten(lives))
+    }
+
+    private fun <T> shorten(values: List<T>) = if (values.distinct().size == 1) values.take(1) else values
 }
 
 @Serializable

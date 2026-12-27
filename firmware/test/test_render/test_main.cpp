@@ -3,6 +3,9 @@
 #include <Renderer.h>
 #include <unity.h>
 
+#include <set>
+#include <vector>
+
 #include <string>
 
 #include <algorithm>
@@ -193,6 +196,150 @@ static void boxes_keep_their_own_light_whatever_the_scene() {
     bench.renderer.apply(settings);
     bench.settle(601);
     TEST_ASSERT_TRUE(bench.frame.boxes[1].b < 0.2f);  // embers: no more white
+}
+
+static void the_effects_of_the_boxes_can_be_seen() {
+    const Rgb color = toLinear(rgb8(0xff9a3c));
+    for (int cell = 0; cell < kBoxes; cell++) {
+        for (const CaseEffect effect : {CaseEffect::Candle, CaseEffect::Water, CaseEffect::Storm, CaseEffect::Rainbow}) {
+            float least = 9, most = 0, sum = 0, jump = 0, hues[3] = {};
+            Rgb last = cases::at(effect, color, cell, 0);
+            for (uint32_t ms = 0; ms < 120'000; ms += 16) {
+                const Rgb c = cases::at(effect, color, cell, ms);
+                TEST_ASSERT_TRUE(c.r >= 0 && c.g >= 0 && c.b >= 0 && brightest(c) <= 1);
+                least = std::min(least, brightest(c));
+                most = std::max(most, brightest(c));
+                sum += brightest(c) / (120'000 / 16);
+                jump = std::max({jump, std::fabs(c.r - last.r), std::fabs(c.g - last.g), std::fabs(c.b - last.b)});
+                hues[0] = std::max(hues[0], c.r), hues[1] = std::max(hues[1], c.g), hues[2] = std::max(hues[2], c.b);
+                last = c;
+            }
+            const char* name = caseEffectName(effect);
+            if (effect == CaseEffect::Rainbow) {
+                TEST_ASSERT_TRUE_MESSAGE(least > 0.99f && hues[0] > 0.99f && hues[1] > 0.99f && hues[2] > 0.99f, name);
+            } else {  // twice as bright for the eye is 4.6 times more light
+                TEST_ASSERT_TRUE_MESSAGE(most > least * 4, name);
+            }
+            if (effect == CaseEffect::Candle || effect == CaseEffect::Water) TEST_ASSERT_TRUE_MESSAGE(sum > 0.3f, name);
+            if (effect != CaseEffect::Storm) TEST_ASSERT_TRUE_MESSAGE(jump < 0.3f, name);
+            const Rgb off = cases::at(effect, {}, cell, 1234);
+            TEST_ASSERT_EQUAL_FLOAT(0, brightest(off));  // black is off, whatever the effect
+        }
+    }
+}
+
+// Beyond 3 flashes per second, some people can have a seizure.
+static void lightning_is_harmless() {
+    std::vector<uint32_t> flashes;
+    float last = 1, before = 1;  // whatever is there at first is not a flash
+    for (uint32_t ms = 0; ms < 40 * 60'000; ms += 10) {
+        float light = 0;
+        for (int cell = 0; cell < kBoxes; cell++) light = std::max(light, brightest(cases::at(CaseEffect::Storm, {0.2f, 0.3f, 1}, cell, ms)));
+        if (light > last + 0.1f && last <= before + 0.1f) flashes.push_back(ms);
+        before = last;
+        last = light;
+    }
+    TEST_ASSERT_TRUE(flashes.size() > 500);
+    for (size_t i = 3; i < flashes.size(); i++) TEST_ASSERT_TRUE(flashes[i] - flashes[i - 3] >= 1000);
+}
+
+static void the_museum_shows_each_box_in_turn() {
+    Bench bench;
+    Settings settings;
+    settings.boxLight.own.count = kBoxes;
+    for (int i = 0; i < kBoxes; i++) settings.boxLight.own.colors[i] = rgb8(i == 4 || i == 9 ? 0 : 0xffffff);  // two are off
+    settings.boxLight.spotlight = 5;
+    bench.renderer.apply(settings);
+    std::vector<int> turns;
+    for (int i = 0; i < 24 * 50; i++) {
+        bench.show(600, 1, 100);
+        int full = 0, shaded = 0, which = -1;
+        for (int cell = 0; cell < kBoxes; cell++) {
+            const float light = bench.frame.boxes[cell].r;
+            if (light > 0.999f) full++, which = cell;
+            if (cell != 4 && cell != 9 && light < cases::kInTheShade + 0.001f) shaded++;
+        }
+        if (full != 1 || shaded != 11) continue;  // from one to the next
+        if (turns.empty() || turns.back() != which) turns.push_back(which);
+    }
+    TEST_ASSERT_INT_WITHIN(1, 24, turns.size());
+    for (size_t i = 0; i + 12 <= turns.size(); i++) {
+        TEST_ASSERT_EQUAL(12, std::set<int>(turns.begin() + i, turns.begin() + i + 12).size());
+    }
+    for (int count = 0; count <= kBoxes; count++) {  // whatever the number of boxes that are not off
+        cases::Cells on{};
+        for (int i = 0; i < count; i++) on[kBoxes - 1 - i] = true;
+        std::set<int> seen;
+        for (int i = 0; i < count; i++) seen.insert(cases::spotlit(on, 3000, i * 3000));
+        TEST_ASSERT_EQUAL(count, seen.size());
+        TEST_ASSERT_EQUAL(count ? kBoxes - 1 - 0 : -1, count ? *seen.rbegin() : cases::spotlit(on, 3000, 0));
+    }
+
+    const auto lit = [&] {
+        return std::count_if(bench.frame.boxes.begin(), bench.frame.boxes.end(), [](const Rgb& c) { return c.r > 0.999f; });
+    };
+    settings.boxLight.own.colors[0] = rgb8(0xff0000);  // the user must see what they are changing, wherever it is
+    bench.renderer.apply(settings);
+    bench.show(600, 40);
+    TEST_ASSERT_EQUAL(12, lit());
+    bench.show(600, 400);
+    TEST_ASSERT_TRUE(lit() <= 1);
+
+    settings.boxLight.spotlight = 0;
+    bench.renderer.apply(settings);
+    bench.settle(600);
+    for (int cell = 0; cell < kBoxes; cell++) TEST_ASSERT_EQUAL_FLOAT(cell == 4 || cell == 9 ? 0 : 1, bench.frame.boxes[cell].r);
+}
+
+static void a_wave_goes_through_the_boxes_on_the_hour() {
+    Bench bench;
+    Settings settings;
+    settings.boxLight.own.colors[0] = rgb8(0x0000ff);
+    bench.renderer.apply(settings);
+    const auto still = [&] {
+        for (const Rgb& c : bench.frame.boxes) {
+            if (c.r > 0.002f || c.b < 0.998f) return false;
+        }
+        return true;
+    };
+    // How long the boxes move, and the ones that the crest reaches.
+    const auto watch = [&](int minute) {
+        std::vector<int> crests;
+        int frames = 0;
+        for (int i = 0; i < 500; i++) {
+            bench.show(minute);
+            frames += !still();
+            for (int column = 0; column < kColumns; column++) {
+                if (bench.frame.boxes[column].r > 0.45f && (crests.empty() || crests.back() != column)) crests.push_back(column);
+            }
+        }
+        TEST_ASSERT_TRUE(still());
+        return std::make_pair(frames * 16, crests);
+    };
+    TEST_ASSERT_EQUAL(0, watch(600).first);  // the time has just been set: nothing to announce
+    TEST_ASSERT_EQUAL(0, watch(601).first);
+    TEST_ASSERT_EQUAL(0, watch(659).first);
+    const auto [ms, crests] = watch(660);
+    TEST_ASSERT_INT_WITHIN(500, 4500, ms);
+    const std::vector<int> thereAndBack{0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0};
+    TEST_ASSERT_TRUE(crests == thereAndBack);
+    watch(23 * 60 + 59);
+    TEST_ASSERT_TRUE(watch(0).first > 0);  // midnight counts
+
+    settings.boxLight.wave = false;
+    bench.renderer.apply(settings);
+    watch(119);
+    TEST_ASSERT_EQUAL(0, watch(120).first);
+    settings.boxLight.wave = true;
+    bench.renderer.apply(settings);
+    TEST_ASSERT_TRUE(watch(120).first > 0);  // chosen in the app: shown at once
+
+    bench.moment.night = true;  // the boxes are off: they stay off
+    bench.settle(179);
+    for (int i = 0; i < 300; i++) {
+        bench.show(180);
+        for (uint8_t v : bench.output.boxes) TEST_ASSERT_EQUAL(0, v);
+    }
 }
 
 static void box_leds_follow_the_calibration() {
@@ -485,6 +632,10 @@ int main() {
     RUN_TEST(the_wiring_never_carries_more_than_4_amps);
     RUN_TEST(night_is_dim_warm_and_keeps_its_shades);
     RUN_TEST(boxes_keep_their_own_light_whatever_the_scene);
+    RUN_TEST(the_effects_of_the_boxes_can_be_seen);
+    RUN_TEST(lightning_is_harmless);
+    RUN_TEST(the_museum_shows_each_box_in_turn);
+    RUN_TEST(a_wave_goes_through_the_boxes_on_the_hour);
     RUN_TEST(box_leds_follow_the_calibration);
     RUN_TEST(transitions_go_from_one_shape_to_the_other);
     RUN_TEST(surprise_plays_everything_but_never_twice_in_a_row);

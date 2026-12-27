@@ -14,14 +14,18 @@ import io.github.xattax.ledclock.data.Pairing
 import io.github.xattax.ledclock.data.Refusal
 import io.github.xattax.ledclock.data.RemoteClock
 import io.github.xattax.ledclock.data.Store
+import io.github.xattax.ledclock.model.Scenes
+import io.github.xattax.ledclock.quick.QuickControl
 import io.github.xattax.ledclock.timer.PhoneTimer
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -49,7 +53,7 @@ sealed interface ConnectStep {
         ConnectStep
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class AppModel(application: Application) : AndroidViewModel(application) {
     private val store = Store(application)
     private val demo = MutableStateFlow(false)
@@ -76,13 +80,26 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private var searching: Job? = null
 
+    /** The widget follows what happens in the app. */
+    private val quick = QuickControl(application)
+
     init {
+        viewModelScope.launch {
+            stage.flatMapLatest { (it as? Stage.Ready)?.takeIf { ready -> !ready.demo }?.clock?.settings ?: emptyFlow() }
+                .filterNotNull()
+                .debounce(400)
+                .collect { quick.learn(it) }
+        }
         val phone = PhoneTimer(application)
         viewModelScope.launch {
             stage.flatMapLatest { (it as? Stage.Ready)?.takeIf { ready -> !ready.demo }?.clock?.timer ?: emptyFlow() }
                 .filterNotNull()
                 .collect { phone.follow(it) }
         }
+    }
+
+    fun learn(scenes: Scenes) {
+        viewModelScope.launch { quick.learn(scenes) }
     }
 
     fun rememberTimer(seconds: Int) {
@@ -182,6 +199,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 // The clock is out of reach: it will keep an entry that nobody uses.
             }
             store.forget()
+            quick.show()
         }
     }
 

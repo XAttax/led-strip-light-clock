@@ -45,7 +45,8 @@ fun ColorsTab(settings: Settings, selection: Selection, onSelect: (Selection) ->
     }
 
     val room by clock.room.collectAsStateWithLifecycle()
-    FillingColumn(others = if (boxes) 340.dp else 370.dp) { padHeight ->
+    val effects = settings.boxLight.effects.takeIf { boxes }  // null: the firmware is too old
+    FillingColumn(others = if (effects != null) 436.dp else if (boxes) 340.dp else 370.dp) { padHeight ->
         Choice(
             listOf(Touch.Digits to "Chiffres", Touch.Boxes to "Vitrines"), selection.touch,
             { onSelect(selection.copy(touch = it)) },
@@ -66,11 +67,33 @@ fun ColorsTab(settings: Settings, selection: Selection, onSelect: (Selection) ->
             if (boxes) CaseSwatch(Rgb(0), "Éteindre", color == Rgb(0), { paint(Rgb(0)) })
             for ((preset, name) in PRESETS) CaseSwatch(preset, name, color == preset, { paint(preset) })
         }
+        if (effects != null) {
+            val lives = targets.map { if (settings.boxLight.followScene) null else settings.boxLight.effectOf(it) }
+            EffectPicker(lives.distinct().singleOrNull(), color?.takeIf { it.value != 0 }, { effect ->
+                clock.edit { it.copy(boxLight = it.boxLight.animate(chosen, effect, colorsOf(it, clock, true))) }
+            })
+        }
         if (boxes) {
-            SegmentSlider(
-                "Lumière des vitrines", settings.boxBrightness, { v -> clock.edit { it.copy(boxBrightness = v) } },
-                light = color?.asAccent() ?: Night.oak,
-            )
+            val museum = settings.boxLight.spotlight
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SegmentSlider(
+                    if (museum == null) "Lumière des vitrines" else "Lumière", settings.boxBrightness,
+                    { v -> clock.edit { it.copy(boxBrightness = v) } }, Modifier.weight(1f), light = color?.asAccent() ?: Night.oak,
+                )
+                if (museum != null) {
+                    LampButton(
+                        "Musée", museum > 0,
+                        { on -> clock.edit { it.copy(boxLight = it.boxLight.copy(spotlight = if (on) MUSEUM_SECONDS else 0)) } },
+                        Modifier.width(104.dp),
+                    )
+                }
+            }
+            if (museum != null && museum > 0) {
+                Text(
+                    "Musée : chaque objet est mis en lumière à son tour, $museum secondes.",
+                    Modifier.padding(horizontal = 8.dp), style = Type.small, color = Night.dim,
+                )
+            }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 SegmentSlider(
@@ -96,6 +119,9 @@ fun FillingColumn(others: Dp, modifier: Modifier = Modifier, content: @Composabl
         ) { content(padHeight) }
     }
 }
+
+/** How long an object stays in the light, until the user chooses something else in the settings. */
+const val MUSEUM_SECONDS = 10
 
 private val DIGIT_GROUPS = listOf("Tout" to emptySet(), "Heures" to setOf(0, 1), "Minutes" to setOf(2, 3))
 private val BOX_GROUPS = listOf(

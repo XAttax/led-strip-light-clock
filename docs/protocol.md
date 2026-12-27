@@ -50,7 +50,7 @@ The clock remembers 8 phones. One more replaces the oldest.
 | `brightness` | 0 to 100, as the eye sees it. Always what the wall shows, so it changes by itself in automatic mode. Sending it changes the wall at once: see [Brightness](#brightness) |
 | `roomBrightness` | `{"night", "dark", "lit", "bright"}`, 0 to 100: what the clock has learnt. No need to send it |
 | `boxBrightness` | 0 to 100, relative to the digits. 0 turns the boxes off |
-| `boxLight` | The boxes are display cases, each one lit by a single LED at its top. `{"followScene": false, "colors": [...]}`: a steady light, whatever the scene, in 1 colour for all of them or 14, row by row. `#000000` turns a box off. With `"followScene": true`, they show the `boxes` layer of the scene instead |
+| `boxLight` | The boxes are display cases, each one lit by a single LED at its top. `{"followScene": false, "colors": [...]}`: a steady light, whatever the scene, in 1 colour for all of them or 14, row by row. `#000000` turns a box off. With `"followScene": true`, they show the `boxes` layer of the scene instead. It also holds what they do on their own: see [Display cases](#display-cases) |
 | `transition` | How digits change: `none`, `fade`, `wipe`, `morph`, `roll`, `comet`, `sparkle`, `neon`, or `surprise` for another one each time. The clock plays it as soon as it is chosen. Before version 2.2: only the first three |
 | `night` | `{"enabled", "from", "to", "warm"}`. `from` and `to` in minutes since midnight. During these hours, when the room is dark, the digits are barely lit (in amber if `warm`) and the boxes are off |
 | `scene` | The id of a scene, or a scene object, complete or not: missing fields keep their current value |
@@ -67,6 +67,16 @@ works out what to remember (since version 2.3; before that, `brightness` shifted
 - **Otherwise**: the fixed brightness.
 
 Wishes that follow each other within a minute, in the same light, are one hesitation: only the last one leaves a trace.
+
+### Display cases
+
+Three more fields of `boxLight`, since version 2.4. At night the boxes are off, whatever they say.
+
+| Field | Values |
+| --- | --- |
+| `effects` | What each box does with its colour: `steady`, `candle`, `water`, `storm`, or `rainbow`, which goes through every hue instead. 1 for all of them or 14, row by row. Ignored with `"followScene": true` |
+| `spotlight` | Museum: the boxes that are not off have the full light one after the other, for this many seconds (3 to 60), while the others stay in the shade. `0`: they all have it. Changing the colours or the effects lights them all for 5 seconds |
+| `wave` | `true`: on the hour, a crest of light goes through the boxes and comes back, in 5 seconds. Turning it on plays it at once |
 
 ## Scenes
 

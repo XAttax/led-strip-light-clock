@@ -126,6 +126,7 @@ fun HomeContent(
     networkAllowed: () -> Boolean = { true },
     lastTimer: Int = AppModel.FIRST_TIMER,
     onTimerStarted: (Int) -> Unit = {},
+    onScenes: (Scenes) -> Unit = {},
     settingsTab: @Composable () -> Unit,
 ) {
     val link by clock.link.collectAsStateWithLifecycle()
@@ -137,7 +138,7 @@ fun HomeContent(
     LaunchedEffect(clock, link == Link.Online, refresh) {
         if (link != Link.Online) return@LaunchedEffect
         try {
-            scenes = clock.scenes()
+            scenes = clock.scenes().also(onScenes)
         } catch (_: IOException) {
             // The built-in ones are already there. The rest comes with the next connection.
         }

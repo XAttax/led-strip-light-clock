@@ -50,6 +50,7 @@ private:
     void chooseShapes(const Moment& moment);
     void drawDigits(const Moment& moment, Frame& out) const;
     void drawBoxes(const Moment& moment, Frame& out) const;
+    void lightCases(const Moment& moment, float seconds);
     void choose(const Moment& moment, bool notice, bool counting);
     void turn(int digit, uint8_t from, uint32_t ms, int rank);
     transitions::Light lit(int led, uint32_t ms) const;
@@ -59,6 +60,13 @@ private:
     Painter m_digitPainter, m_boxPainter;
     Layer m_boxLayer;  // the one that m_boxPainter paints
     Look m_look{}, m_previousLook{};
+    std::array<Rgb, geometry::kBoxes> m_cases{};  // the boxes, with everything that they do on their own
+    std::array<float, geometry::kBoxes> m_spot;   // 1: full light, 0: in the shade while another one has it
+    uint32_t m_editedAt = 0;
+    bool m_edited = false;  // the user is changing the boxes: the museum waits, for all of them to be seen
+    bool m_waving = false;
+    uint32_t m_waveAt = 0;
+    int m_lastMinute = -1;
     float m_sceneFade = 1;  // from m_previousLook to the current scene
     float m_sceneFadeSeconds = 1;
     float m_digitPower = 1, m_boxPower = 1;  // fade when the clock is turned on or off

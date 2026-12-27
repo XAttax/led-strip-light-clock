@@ -14,7 +14,8 @@ The firmware is written in C++17 for the Arduino framework and built with Platfo
 
 - **Giant 4-digit display**: each digit is a seven-segment shape made of 9 LEDs per segment (252 LEDs total).
 - **Display cases**: the segments form 7x2 boxes, each with an LED at the top that lights the object inside, in its own
-  colour or white. They can also join the animation, or beat as the ":".
+  colour or white. Each one can have a life of its own: a candle, light under water, a storm, a rainbow.
+- **Museum**: a spotlight goes from one object to the next. And on the hour, a wave of light crosses all the cases.
 - **Animated scenes**: Classic, Sunset, Ocean, Aurora, Embers, Forest, Christmas, Candle, and your own. Digits and boxes
   share the same space, so light flows across the whole clock at 60 images per second.
 - **Digits that change with style**: they fade, roll, flow into each other, sparkle, or let a comet redraw them.
@@ -23,6 +24,7 @@ The firmware is written in C++17 for the Arduino framework and built with Platfo
 - **Adaptive brightness**: a photoresistor measures the ambient light, and the clock learns how bright you like it in each kind of light. At night, the digits turn to a very dim amber.
 - **Safe by design**: the current of the digits is limited to what their wiring carries, whatever the colours.
 - **Android app**: the clock redrawn on the phone, live, down to the light on the oak. Touch a digit or a case to colour it.
+- **Without opening the app**: a home screen widget and a button in the quick settings, for the power, the light and the scenes.
 - **Remote control**: an HTTP and WebSocket API, reserved to phones paired with a code that the clock displays.
 - **Updates that undo themselves**: a firmware that crashes, freezes or never gets online is replaced by the
   previous one, without any physical access to the board.
@@ -86,6 +88,7 @@ For Android 14 and later. It only talks to the clock, on the home network: no ac
 | `model/` | Settings, geometry, effects and transitions: the same as in the firmware, which the tests check. No Android code. |
 | `data/` | HTTP and WebSocket connection, discovery on the network, demo mode. |
 | `timer/` | The notification of the countdown, and the alarm that rings at the end. |
+| `quick/` | The home screen widget and the button of the quick settings. |
 | `ui/TwinRenderer.kt` | Computes the light of each LED on the wood and in the cases. |
 | `ui/` | Screens and controls. |
 

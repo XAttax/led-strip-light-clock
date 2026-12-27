@@ -1,5 +1,8 @@
 package io.github.xattax.ledclock.ui
 
+import android.app.StatusBarManager
+import android.appwidget.AppWidgetManager
+import android.graphics.drawable.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -33,15 +36,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.xattax.ledclock.R
 import io.github.xattax.ledclock.data.Clock
 import io.github.xattax.ledclock.model.Transitions
 import io.github.xattax.ledclock.model.ClockState
 import io.github.xattax.ledclock.model.Night as NightHours
+import io.github.xattax.ledclock.quick.ClockTile
+import io.github.xattax.ledclock.quick.ClockWidget
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -104,6 +111,26 @@ fun SettingsTab(clock: Clock, demo: Boolean, onCalibrate: () -> Unit, onForget: 
             }
         }
         Section("Les vitrines") {
+            val boxLight = settings.boxLight
+            boxLight.wave?.let { wave ->
+                SwitchRow(
+                    "La vague", "À chaque heure pile, une vague de lumière les traverse. Elle passe aussi quand tu l'actives ici.",
+                    wave, { on -> clock.edit { it.copy(boxLight = it.boxLight.copy(wave = on)) } },
+                )
+            }
+            boxLight.spotlight?.let { seconds ->
+                SwitchRow(
+                    "Mode musée", "Un projecteur va d'un objet à l'autre, les autres vitrines restent dans la pénombre.",
+                    seconds > 0, { on -> clock.edit { it.copy(boxLight = it.boxLight.copy(spotlight = if (on) MUSEUM_SECONDS else 0)) } },
+                )
+                if (seconds > 0) {
+                    Choice(
+                        listOf(5, 10, 20, 60).map { it to if (it < 60) "$it s" else "1 min" }, seconds,
+                        { value -> clock.edit { it.copy(boxLight = it.boxLight.copy(spotlight = value)) } },
+                        Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            }
             Text(
                 if (mapped) "L'horloge sait quelle LED éclaire quelle vitrine. Refais-le si tu as touché au câblage."
                 else "L'horloge ne sait pas encore quelle LED éclaire quelle vitrine : deux minutes suffisent pour lui apprendre.",
@@ -111,6 +138,7 @@ fun SettingsTab(clock: Clock, demo: Boolean, onCalibrate: () -> Unit, onForget: 
             )
             SegmentButton(if (mapped) "Recalibrer" else "Calibrer", onCalibrate, Modifier.fillMaxWidth(), strong = !mapped, enabled = online)
         }
+        if (!demo) Section("Sans ouvrir l'app") { Shortcuts() }
         Section(if (demo) "La démonstration" else "État de l'horloge") {
             if (!demo) state?.let { Health(it) }
             SegmentButton(
@@ -123,6 +151,31 @@ fun SettingsTab(clock: Clock, demo: Boolean, onCalibrate: () -> Unit, onForget: 
                 Modifier.fillMaxWidth().padding(top = 8.dp), strong = demo,
             )
         }
+    }
+}
+
+/** Android asks the user to confirm, and puts them in place. */
+@Composable
+private fun Shortcuts() {
+    val context = LocalContext.current
+    Text(
+        "Allume l'horloge, règle la lumière ou change d'ambiance depuis l'écran d'accueil et les réglages rapides du téléphone.",
+        Modifier.padding(vertical = 8.dp), style = Type.body, color = Night.dim,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SegmentButton(
+            "Widget", { AppWidgetManager.getInstance(context).requestPinAppWidget(ClockWidget.component(context), null, null) },
+            Modifier.weight(1f), strong = false, icon = Icons.plus,
+        )
+        SegmentButton(
+            "Bouton rapide",
+            {
+                context.getSystemService(StatusBarManager::class.java).requestAddTileService(
+                    ClockTile.component(context), "Horloge", Icon.createWithResource(context, R.drawable.ic_clock), context.mainExecutor, {},
+                )
+            },
+            Modifier.weight(1.35f), strong = false, icon = Icons.plus,
+        )
     }
 }
 

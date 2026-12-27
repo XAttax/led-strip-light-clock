@@ -1,5 +1,6 @@
 #include "SettingsJson.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -102,6 +103,23 @@ const char* readColors(JsonVariantConst in, Layer& layer) {
     return nullptr;
 }
 
+using CaseEffects = std::array<CaseEffect, geometry::kBoxes>;
+
+void writeEffects(const CaseEffects& effects, JsonArray out) {
+    const bool same = std::all_of(effects.begin(), effects.end(), [&](CaseEffect e) { return e == effects[0]; });
+    for (size_t i = 0; i < (same ? 1 : effects.size()); i++) out.add(caseEffectName(effects[i]));
+}
+
+const char* readEffects(JsonVariantConst in, CaseEffects& effects) {
+    if (in.isUnbound()) return nullptr;
+    const JsonArrayConst list = in.as<JsonArrayConst>();
+    if (list.size() != 1 && list.size() != effects.size()) return "effects: 1 or 14 are expected";
+    for (size_t i = 0; i < effects.size(); i++) {
+        if (!caseEffectFromName(list[list.size() == 1 ? 0 : i].as<const char*>(), effects[i])) return "unknown effect";
+    }
+    return nullptr;
+}
+
 const char* readLayer(JsonVariantConst in, Layer& layer) {
     if (in.isUnbound()) return nullptr;
     if (!in.is<JsonObjectConst>()) return "a layer must be an object";
@@ -158,6 +176,9 @@ void write(const Settings& s, JsonObject out) {
     JsonObject boxLight = out["boxLight"].to<JsonObject>();
     boxLight["followScene"] = s.boxLight.followScene;
     writeColors(s.boxLight.own, boxLight["colors"].to<JsonArray>());
+    writeEffects(s.boxLight.effects, boxLight["effects"].to<JsonArray>());
+    boxLight["spotlight"] = s.boxLight.spotlight;
+    boxLight["wave"] = s.boxLight.wave;
     out["transition"] = kTransitions[static_cast<int>(s.transition)];
     JsonObject night = out["night"].to<JsonObject>();
     night["enabled"] = s.night.enabled;
@@ -189,6 +210,12 @@ const char* apply(JsonVariantConst patch, Settings& settings, FindScene find, vo
         if (!boxLight.is<JsonObjectConst>()) return "boxLight: an object is expected";
         if (!readBool(boxLight["followScene"], next.boxLight.followScene)) return "followScene: true or false";
         if (const char* error = readColors(boxLight["colors"], next.boxLight.own)) return error;
+        if (const char* error = readEffects(boxLight["effects"], next.boxLight.effects)) return error;
+        const JsonVariantConst spotlight = boxLight["spotlight"];
+        if (!readNumber(spotlight, next.boxLight.spotlight, 0, 60) || (next.boxLight.spotlight > 0 && next.boxLight.spotlight < 3)) {
+            return "spotlight: 0, or 3 to 60 seconds";
+        }
+        if (!readBool(boxLight["wave"], next.boxLight.wave)) return "wave: true or false";
     }
 
     const JsonVariantConst night = patch["night"];

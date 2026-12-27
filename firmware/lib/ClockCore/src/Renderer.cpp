@@ -14,6 +14,8 @@ constexpr float kSceneFadeSeconds = 0.35f;
 constexpr float kColorFadeSeconds = 0.08f;  // under a finger: just enough to hide the steps
 constexpr float kPowerFadeSeconds = 0.6f;
 constexpr float kLevelSeconds = 0.5f;
+constexpr float kSpotFadeSeconds = 0.9f;
+constexpr uint32_t kEditMs = 5000;
 constexpr uint32_t kRippleMs = 70;             // when several digits change, from right to left
 constexpr float kTimerPace = 0.45f;            // digits that change every second must stay readable
 constexpr float kNoticeLevel = 40 / 255.0f;   // a notice must be readable, even at night
@@ -49,10 +51,22 @@ float sweep(float x, uint32_t ms) {
 
 }  // namespace
 
-Renderer::Renderer() { apply(Settings{}); }
+Renderer::Renderer() {
+    m_spot.fill(1);
+    apply(Settings{});
+}
 
 void Renderer::apply(const Settings& settings) {
     m_replay = m_replay || (m_started && settings.transition != m_settings.transition);
+    const BoxLight &before = m_settings.boxLight, &after = settings.boxLight;
+    if (m_started && !(before.followScene == after.followScene && before.own == after.own && before.effects == after.effects)) {
+        m_edited = true;
+        m_editedAt = m_lastMs;
+    }
+    if (m_started && settings.boxLight.wave && !m_settings.boxLight.wave) {  // the user has just chosen it: show it
+        m_waving = true;
+        m_waveAt = m_lastMs;
+    }
     const Layer& boxes = settings.boxLight.followScene ? settings.scene.boxes : settings.boxLight.own;
     if (!m_started || !(m_settings.scene.digits == settings.scene.digits) || !(m_boxLayer == boxes)) {
         m_previousLook = m_look;  // whatever is shown now, even in the middle of another fade
@@ -82,6 +96,45 @@ void Renderer::paint(const Moment& moment, float seconds) {
                                                 kDigits, static_cast<int>(i))
                             : m_boxPainter.at(box(cell), cell, kBoxes, static_cast<int>(i));
         m_look[i] = m_sceneFade < 1 ? mix(m_previousLook[i], color, m_sceneFade) : color;
+    }
+}
+
+void Renderer::lightCases(const Moment& moment, float seconds) {
+    const BoxLight& settings = m_settings.boxLight;
+    cases::Cells on{};
+    for (int cell = 0; cell < kBoxes; cell++) {
+        const Rgb& color = m_look[kDigitLeds + cell];
+        on[cell] = color.r + color.g + color.b > 0;
+        m_cases[cell] = settings.followScene ? color : cases::at(settings.effects[cell], color, cell, moment.ms);
+    }
+
+    m_edited = m_edited && moment.ms - m_editedAt < kEditMs;
+    const int spotlit = settings.spotlight && !m_edited ? cases::spotlit(on, settings.spotlight * 1000, moment.ms) : -1;
+    for (int cell = 0; cell < kBoxes; cell++) {
+        m_spot[cell] = approach(m_spot[cell], spotlit < 0 || spotlit == cell ? 1 : 0, seconds,
+                                m_edited ? kSceneFadeSeconds : kSpotFadeSeconds);
+    }
+
+    const int minute = moment.minuteOfDay;
+    if (minute != m_lastMinute) {
+        const bool passed = m_lastMinute >= 0 && minute == (m_lastMinute + 1) % (24 * 60);  // and not just set
+        if (passed && minute % 60 == 0 && settings.wave) {
+            m_waving = true;
+            m_waveAt = moment.ms;
+        }
+        m_lastMinute = minute;
+    }
+    m_waving = m_waving && moment.ms - m_waveAt < cases::kWaveMs;
+
+    for (int cell = 0; cell < kBoxes; cell++) {
+        const float usual = cases::kInTheShade + (1 - cases::kInTheShade) * ease(m_spot[cell]);
+        if (!m_waving) {
+            m_cases[cell] = m_cases[cell] * usual;
+            continue;
+        }
+        const cases::Wave wave = cases::wave(cell, moment.ms - m_waveAt);
+        const float light = usual + (wave.light - usual) * wave.hold;
+        m_cases[cell] = mix(m_cases[cell] * light, cases::kCrestColor, wave.crest);
     }
 }
 
@@ -203,7 +256,7 @@ void Renderer::drawDigits(const Moment& moment, Frame& out) const {
 void Renderer::drawBoxes(const Moment& moment, Frame& out) const {
     for (int cell = 0; cell < kBoxes; cell++) {
         const int column = cell % kColumns;
-        Rgb color = m_look[kDigitLeds + cell];
+        Rgb color = m_cases[cell];
         if (moment.notice.kind == Notice::Code) {  // the time left drains to the left
             const float edge = moment.notice.progress * kColumns - column;
             color = kNoticeColor * (moment.boxesMapped ? std::clamp(edge, 0.03f, 1.0f) : 0.3f);
@@ -236,6 +289,7 @@ void Renderer::render(const Moment& moment, Frame& out) {
     m_boxPower = approach(m_boxPower, m_settings.on || notice ? 1 : 0, powerSeconds, kPowerFadeSeconds);
 
     paint(moment, seconds);
+    lightCases(moment, seconds);
     chooseShapes(moment);
     if (!m_started) m_previousShapes = m_shapes;
     m_started = true;

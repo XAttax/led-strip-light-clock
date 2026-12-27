@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A segment of the clock, tinted by the widget. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="14dp" android:viewportWidth="48" android:viewportHeight="14">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M7,0H41L48,7L41,14H7L0,7z" />
+</vector>

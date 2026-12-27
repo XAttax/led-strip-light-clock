@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "CaseEffects.h"
 #include "RoomBrightness.h"
 #include "Scene.h"
 #include "Transitions.h"
@@ -26,13 +27,18 @@ struct Night {  // very dim and warm when the room is dark during these hours
 struct BoxLight {
     bool followScene = false;  // true: they take part in the animation of the scene
     Layer own = plain();       // one colour for all, or one per box
+    std::array<CaseEffect, geometry::kBoxes> effects{};  // of their own light
+    uint8_t spotlight = 0;     // museum: seconds of full light for each box in turn. 0: all of them
+    bool wave = true;          // a crest of light goes through them on the hour
 
     static Layer plain() {
         Layer layer;
         layer.colors[0] = scenes::builtIn()[0].boxes.colors[0];
         return layer;
     }
-    bool operator==(const BoxLight& o) const { return followScene == o.followScene && own == o.own; }
+    bool operator==(const BoxLight& o) const {
+        return followScene == o.followScene && own == o.own && effects == o.effects && spotlight == o.spotlight && wave == o.wave;
+    }
 };
 
 // Everything that the user can choose.

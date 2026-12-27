@@ -141,20 +141,25 @@ class Painter(private val layer: Layer) {
 }
 
 /** Draws a whole scene in the app itself. */
-class SceneAnimation(private val scene: Scene, private val boxLight: BoxLight? = null) {
+class SceneAnimation(scene: Scene, private val boxLight: BoxLight? = null, private val cases: CaseLights = CaseLights()) {
     private val digits = Painter(scene.digits)
     private val boxes = Painter(boxLight?.takeIf { !it.followScene }?.let { Layer(colors = it.colors) } ?: scene.boxes)
 
     init {
         // Not the very first instant of the effect, and not the same one for every scene.
-        advance(20f + (scene.id.hashCode() and 63))
+        val start = 20f + (scene.id.hashCode() and 63)
+        digits.advance(start)
+        boxes.advance(start)
     }
 
     fun advance(seconds: Float) {
         digits.advance(seconds)
         boxes.advance(seconds)
+        sinceDrawn += seconds
     }
 
+    private var sinceDrawn = 0f
+    private val light = FloatArray(Geometry.BOXES * 3)
     private val still = TurningDigits()
 
     fun draw(minuteOfDay: Int, out: Look) {
@@ -177,8 +182,12 @@ class SceneAnimation(private val scene: Scene, private val boxLight: BoxLight? =
         for (box in 0 until Geometry.BOXES) {
             val x = box % Geometry.COLUMNS + .5f
             val y = box / Geometry.COLUMNS + .5f
-            val c = boxes.at(x, y, box, Geometry.BOXES, Geometry.DIGIT_LEDS + box)
-            out.setBox(box, Painter.srgb(c[0]), Painter.srgb(c[1]), Painter.srgb(c[2]))
+            boxes.at(x, y, box, Geometry.BOXES, Geometry.DIGIT_LEDS + box).copyInto(light, box * 3)
+        }
+        boxLight?.let { cases.light(it, sinceDrawn, light) }
+        sinceDrawn = 0f
+        for (box in 0 until Geometry.BOXES) {
+            out.setBox(box, Painter.srgb(light[box * 3]), Painter.srgb(light[box * 3 + 1]), Painter.srgb(light[box * 3 + 2]))
         }
         out.digitLevel = .8f
         out.boxLevel = .8f

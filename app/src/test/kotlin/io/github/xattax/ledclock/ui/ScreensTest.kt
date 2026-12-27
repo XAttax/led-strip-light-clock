@@ -111,6 +111,52 @@ class ScreensTest {
         assert(colors[2] == Rgb(0x3ddc50) && colors[11] == Rgb(0x3ddc50) && colors[0] == Rgb(0xffc98f)) { colors }
     }
 
+    @Test
+    fun livesOfTheBoxes() {
+        clock.edit { it.copy(boxLight = it.boxLight.copy(colors = listOf(Rgb(0xffc98f)))) }
+        home()
+        rule.onNodeWithText("Vitrines").performClick()
+        settle(600)
+        for ((group, effect) in listOf("En haut" to "Bougie", "En bas" to "Eau")) {
+            rule.onNodeWithText(group).performClick()
+            settle(400)
+            rule.onNodeWithContentDescription("Effet $effect").performClick()
+            settle(400)
+        }
+        rule.onNodeWithContentDescription("Vitrine 7, en bas").performClick()
+        settle()
+        picture("2c-effets")
+        assertEquals(List(7) { "candle" } + List(7) { "water" }, clock.settings.value!!.boxLight.effects)
+        assertEquals(listOf(Rgb(0xffc98f)), clock.settings.value!!.boxLight.colors)
+        rule.onNodeWithText("Toutes").performClick()
+        settle(400)
+        rule.onNodeWithContentDescription("Effet Fixe").performClick()
+        rule.onNodeWithText("Musée").performClick()
+        settle(3000)
+        picture("2d-musee")
+        assertEquals(10, clock.settings.value!!.boxLight.spotlight)
+    }
+
+    @Test
+    fun waveAndMuseumInTheSettings() {
+        home(Tab.Settings)
+        fun touch(text: String) {
+            rule.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)  // even when it is out of sight
+            settle(400)
+        }
+        rule.onNodeWithText("Changement de chiffre").performTouchInput { swipeUp(centerY, centerY - 1600f, 400) }
+        settle(2000)
+        touch("La vague")
+        assertEquals(false, clock.settings.value!!.boxLight.wave)
+        touch("Mode musée")
+        touch("20 s")
+        assertEquals(20, clock.settings.value!!.boxLight.spotlight)
+        touch("La vague")
+        settle(500)
+        picture("5c-vague")
+        assertEquals(true, clock.settings.value!!.boxLight.wave)
+    }
+
     /** The digits then the boxes, painted or not, as one line. */
     private fun painted(color: (Rgb) -> Boolean): String {
         val settings = clock.settings.value!!

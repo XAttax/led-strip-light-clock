@@ -500,6 +500,51 @@ def room_memory():
         return clock, "45 % lit, 12 % dark and 8 % at night, even after a power cut"
 
 
+def display_cases():
+    """display cases: effects, museum and wave reach the wall, and survive a power cut"""
+    with Clock() as clock:
+        clock.wait_confirmed("app0")
+        phone = clock.pair()
+
+        def film(seconds, **box_light):
+            """The brightest channel of each box in every image."""
+            images = []
+            with client.Live(phone) as live:
+                if box_light:
+                    live.send({"boxLight": box_light})
+                deadline = time.time() + seconds
+                while time.time() < deadline:
+                    if isinstance(message := live.receive(), bytes):
+                        images.append([max(message[4 + (252 + box) * 3:][:3]) for box in range(14)])
+            return images
+
+        def moves(images):
+            return [max(box) - min(box) for box in zip(*images)]
+
+        phone.request("PATCH", "/settings", {"boxLight": {"colors": ["#ff9a3c"], "wave": False}})
+        time.sleep(1)
+        assert max(moves(film(2))) == 0, "the boxes should be still"
+        effects = ["candle"] * 4 + ["water"] * 4 + ["storm"] * 4 + ["steady"] * 2
+        change = moves(film(12, effects=effects))
+        assert min(change[:8]) > 80 and min(change[8:12]) > 40 and max(change[12:]) == 0, change  # lightning is brief
+
+        images = film(10, effects=["steady"], spotlight=3)[60:]
+        turns = [box for box, _ in itertools.groupby(image.index(255) for image in images if image.count(255) == 1)]
+        assert len(set(turns)) >= 2 and len(set(turns)) == len(turns), turns
+
+        shown = film(2, colors=["#00ff00"])[-1]  # even in the shade, what the user changes can be seen
+        assert shown.count(255) == 14, shown
+        assert max(moves(film(3, spotlight=0)[30:])) == 0
+        assert min(moves(film(4, wave=True))) > 100, "no wave"
+        phone.request("PATCH", "/settings", {"boxLight": {"effects": effects, "spotlight": 20}})
+        before = clock.wait("written to flash", lambda s: s["saved"], 20)["settings"]["boxLight"]
+        assert before["effects"] == effects and before["spotlight"] == 20 and before["wave"], before
+        clock.cut_power()
+        assert clock.wait("restart", lambda s: True)["settings"]["boxLight"] == before
+        assert clock.starts == 1, "it restarted"
+        return clock, f"changes {change}, museum {turns}"
+
+
 def bad_settings():
     """settings that crash the clock: it starts without them, and keeps its firmware"""
     with Clock(("settings", "")) as clock:
@@ -548,7 +593,7 @@ def live_view():
 
 
 SCENARIOS = [healthy, crash_old_bootloader, crash_recent_bootloader, vanishing_clients, frozen, offline, update_http, update_legacy,
-             bad_update, refusals, blind, pairing, memory, timer, room_light, room_memory, bad_settings, live_view]
+             bad_update, refusals, blind, pairing, memory, timer, room_light, room_memory, display_cases, bad_settings, live_view]
 
 
 # Crashes of QEMU, not of the firmware: version 1.1.0, stable on the real clock, has them just as often.

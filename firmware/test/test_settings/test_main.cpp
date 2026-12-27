@@ -20,7 +20,8 @@ static void settings_survive_a_round_trip() {
     Settings original;
     TEST_ASSERT_NULL(patch(original, R"({"on":false,"autoBrightness":false,"brightness":73,"boxBrightness":20,
         "roomBrightness":{"night":6,"dark":16.7,"lit":39.9,"bright":53.2},
-        "boxLight":{"followScene":true,"colors":["#ffffff","#00ff00"]},
+        "boxLight":{"followScene":true,"colors":["#ffffff","#00ff00"],"spotlight":10,"wave":false,"effects":["steady","candle","water",
+        "storm","rainbow","steady","steady","steady","steady","steady","steady","steady","steady","storm"]},
         "transition":"wipe","night":{"enabled":true,"from":1350,"to":420,"warm":false},
         "scene":{"id":"mine","name":"Salon d'été ☀","digits":{"effect":"gradient","colors":["#010203","#FFeeDD"],
         "speed":0,"angle":-90},"boxes":{"effect":"paint","colors":["#000000","#111111","#222222","#333333","#444444",
@@ -36,7 +37,7 @@ static void settings_survive_a_round_trip() {
     TEST_ASSERT_NULL(patch(copy, json));
     TEST_ASSERT_TRUE(copy == original);
     TEST_ASSERT_EQUAL_STRING("Salon d'été ☀", copy.scene.name);
-    TEST_ASSERT_TRUE(json.size() < 1100);  // a string of 4000 bytes at most fits in the storage
+    TEST_ASSERT_TRUE(json.size() < 1300);  // a string of 4000 bytes at most fits in the storage
 }
 
 static void restoring_skips_only_what_is_unknown() {
@@ -64,6 +65,20 @@ static void restoring_skips_only_what_is_unknown() {
     TEST_ASSERT_EQUAL_STRING("none fade wipe morph roll comet sparkle neon surprise ", names.c_str());
 }
 
+static void one_effect_can_stand_for_all_the_boxes() {
+    Settings settings;
+    TEST_ASSERT_NULL(patch(settings, R"({"boxLight":{"effects":["candle"]}})"));
+    for (CaseEffect effect : settings.boxLight.effects) TEST_ASSERT_TRUE(effect == CaseEffect::Candle);
+    TEST_ASSERT_TRUE(settings.boxLight.own == Settings{}.boxLight.own && settings.boxLight.wave);
+    JsonDocument doc;
+    settingsjson::write(settings, doc.to<JsonObject>());
+    TEST_ASSERT_EQUAL(1, doc["boxLight"]["effects"].size());
+    settings.boxLight.effects[13] = CaseEffect::Storm;
+    settingsjson::write(settings, doc.to<JsonObject>());
+    TEST_ASSERT_EQUAL(14, doc["boxLight"]["effects"].size());
+    TEST_ASSERT_EQUAL_STRING("storm", doc["boxLight"]["effects"][13]);
+}
+
 static void a_patch_only_changes_what_it_names() {
     Settings settings, expected;
     TEST_ASSERT_NULL(patch(settings, R"({"brightness":10})"));
@@ -84,6 +99,9 @@ static void invalid_patches_change_nothing() {
              R"([])", R"(12)", R"({"on":"yes"})", R"({"brightness":101})", R"({"brightness":-1})", R"({"brightness":"50"})",
              R"({"roomBrightness":50})",
              R"({"roomBrightness":{"dark":101}})", R"({"roomBrightness":{"night":-0.1}})", R"({"roomBrightness":{"lit":"40"}})", R"({"boxLight":true})", R"({"boxLight":{"followScene":1}})", R"({"boxLight":{"colors":[]}})",
+             R"({"boxLight":{"effects":["fire"]}})", R"({"boxLight":{"effects":["candle","water"]}})", R"({"boxLight":{"effects":"candle"}})",
+             R"({"boxLight":{"effects":[]}})", R"({"boxLight":{"effects":[1]}})", R"({"boxLight":{"spotlight":2}})",
+             R"({"boxLight":{"spotlight":61}})", R"({"boxLight":{"spotlight":true}})", R"({"boxLight":{"wave":1}})",
              R"({"boxLight":{"colors":["white"]}})", R"({"transition":3})", R"({"night":true})",
              R"({"night":{"from":1440}})", R"({"scene":"nope"})", R"({"scene":null})", R"({"scene":{"digits":[]}})",
              R"({"scene":{"digits":{"effect":"fire"}}})", R"({"scene":{"digits":{"colors":[]}}})",
@@ -163,6 +181,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(settings_survive_a_round_trip);
     RUN_TEST(restoring_skips_only_what_is_unknown);
+    RUN_TEST(one_effect_can_stand_for_all_the_boxes);
     RUN_TEST(a_patch_only_changes_what_it_names);
     RUN_TEST(invalid_patches_change_nothing);
     RUN_TEST(every_built_in_scene_is_valid);

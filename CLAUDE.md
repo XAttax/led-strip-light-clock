@@ -36,7 +36,7 @@ The user gave free rein on the code and the HTTP API: no need to stay compatible
   up b, left a, down f, right g, down c, left d, up e (read from the arrows in docs/images/02.jpg).
 - The clock is a regular grid of 7 x 2 square boxes whose edges are the segments: see `Geometry.h`.
 - The 14 boxes are **display cases for objects**. Each has a single LED at the top, that lights the inside. They are not
-  pixels: no animation there unless the user asks for it (`boxLight.followScene`).
+  pixels: no animation there unless the user asks for it (`boxLight.followScene`, `effects`, `spotlight`, `wave`).
 - The user calibrated the wiring order of the box LEDs on 2026-12-27. It is stored in the clock, not in the code.
 - The clock hangs in the living room. Its light sensor read, on 2026-12-27: 2600 in the evening with the lamps on, 3880 with one
   of them off, 4095 (the limit) with all of them off, 3500 to 3900 on a dull afternoon. The curve in `RoomBrightness.h` relies on it.
@@ -57,10 +57,10 @@ The Android app is in `app/`. JDK, SDK and Gradle live in `~/.local/share/ledclo
 
 - `./gradlew testDebugUnitTest` unit tests, and pictures of every screen in `app/build/pictures`: look at them after a UI change
 - `python3 scripts/test_app.py` (from the root) the app's code against the real firmware in QEMU
-- `./gradlew assembleRelease` the APK for the phone (Pixel 8 Pro, Android 17), installed with adb over Wi-Fi
+- `./gradlew assembleRelease` the APK for the phone (Pixel 8 Pro, Android 17), installed with `adb install --user 0 -r` over Wi-Fi (without `--user 0`, it also lands in the private space)
 
-After a change in `Painter.cpp`, `Scene.cpp`, `Transitions.cpp` or `Geometry.h`, change `app/.../model/` too, and refresh
-`painter.txt` or `transitions.txt` (see `app/src/test/reference/`). In Compose, never pass a reference to a local function
+After a change in `Painter.cpp`, `Scene.cpp`, `Transitions.cpp`, `CaseEffects.cpp` or `Geometry.h`, change `app/.../model/` too, and refresh
+`painter.txt`, `transitions.txt` or `cases.txt` (see `app/src/test/reference/`). In Compose, never pass a reference to a local function
 (`::paint`) as a callback: two of them are equal even when what they captured differs, so the first one stays. Library versions are pinned in `app/gradle/libs.versions.toml`.
 
 The display task (`Display`), the main loop and the HTTP server are three separate tasks. A watchdog restarts the clock

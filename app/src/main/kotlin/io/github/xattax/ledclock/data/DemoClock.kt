@@ -1,7 +1,9 @@
 package io.github.xattax.ledclock.data
 
 import android.os.SystemClock
+import io.github.xattax.ledclock.model.BoxLight
 import io.github.xattax.ledclock.model.BuiltInScenes
+import io.github.xattax.ledclock.model.CaseLights
 import io.github.xattax.ledclock.model.ClockState
 import io.github.xattax.ledclock.model.Countdown
 import io.github.xattax.ledclock.model.Geometry
@@ -26,7 +28,9 @@ class DemoClock(
     private val now: () -> LocalTime = LocalTime::now,
 ) : Clock {
     override val link = MutableStateFlow(Link.Online)
-    override val settings = MutableStateFlow<Settings?>(Settings(brightness = 62, scene = BuiltInScenes.all.first()))
+    override val settings = MutableStateFlow<Settings?>(
+        Settings(brightness = 62, scene = BuiltInScenes.all.first(), boxLight = BoxLight(effects = listOf("steady"), spotlight = 0, wave = true)),
+    )
     override val look = MutableStateFlow<Look?>(null)
     override val boxesMapped = MutableStateFlow(true)
     override val room = MutableStateFlow<String?>("lit")
@@ -38,14 +42,18 @@ class DemoClock(
 
     override suspend fun run() {
         var shown: Settings? = null
-        var animation = SceneAnimation(settings.value!!.scene, settings.value!!.boxLight)
+        val cases = CaseLights(elapsed())
+        var animation = SceneAnimation(settings.value!!.scene, settings.value!!.boxLight, cases)
+        var hour = now().hour
         val digits = TurningDigits()
         while (true) {
             liveInARoom()
             val wanted = settings.value!!
             if (shown?.scene != wanted.scene || shown.boxLight != wanted.boxLight) {
-                animation = SceneAnimation(wanted.scene, wanted.boxLight)
+                animation = SceneAnimation(wanted.scene, wanted.boxLight, cases)
             }
+            if (wanted.boxLight.wave == true && (shown?.boxLight?.wave == false || now().hour != hour)) cases.startWave()
+            hour = now().hour
             shown = wanted
             look.value = Look().also { frame ->
                 animation.advance(0.066f)

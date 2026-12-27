@@ -1,9 +1,13 @@
 package io.github.xattax.ledclock.data
 
 import io.github.xattax.ledclock.model.BuiltInScenes
+import io.github.xattax.ledclock.model.CaseEffects
 import io.github.xattax.ledclock.model.Countdown
+import io.github.xattax.ledclock.model.ProtocolJson
 import io.github.xattax.ledclock.model.Rgb
+import io.github.xattax.ledclock.model.Settings
 import io.github.xattax.ledclock.model.Transitions
+import io.github.xattax.ledclock.quick.QuickControl
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -40,7 +44,7 @@ class EmulatedClockTest {
         val now = { System.nanoTime() / 1_000_000 }
         val clock = RemoteClock(address, token, now) { null }
         val running = launch { clock.run() }
-        withTimeout(80_000) {
+        withTimeout(90_000) {
             clock.link.first { it == Link.Online }
 
             // Same scenes on both sides: the demo mode and the thumbnails tell the truth.
@@ -96,6 +100,30 @@ class EmulatedClockTest {
                 delay(200)
                 assertEquals(scene, clock.state().settings.scene)
             }
+
+            // Each box has its own life, and the image that comes back shows it.
+            clock.edit { it.copy(boxLight = it.boxLight.paint(emptySet(), Rgb(0xff9a3c))) }
+            for (effect in CaseEffects.all) {
+                clock.edit { it.copy(boxLight = it.boxLight.animate(setOf(CaseEffects.all.indexOf(effect)), effect)) }
+                delay(100)
+            }
+            clock.edit { it.copy(boxLight = it.boxLight.copy(spotlight = 10, wave = false)) }
+            delay(800)
+            assertEquals(CaseEffects.all, clock.state().settings.boxLight.effects!!.take(5))
+            assertEquals(10, clock.state().settings.boxLight.spotlight)
+            assertEquals(false, clock.state().settings.boxLight.wave)
+            clock.edit { it.copy(boxLight = it.boxLight.copy(spotlight = 0)) }
+            delay(1_500)
+            val seen = List(20) { delay(100).let { clock.look.value!!.boxes[1 * 3] } }
+            assertTrue("$seen", seen.max() - seen.min() > .1f)  // the candle
+            assertEquals(1f, clock.look.value!!.boxes[0], .01f)    // the steady one
+
+            // What the widget sends.
+            for (patch in listOf(QuickControl.power(false), QuickControl.brightness(15), QuickControl.scene(BuiltInScenes.all[5]))) {
+                val answer = ProtocolJson.decodeFromString<Settings>(ClockApi(address, token).request("PATCH", "/settings", patch))
+                assertEquals(patch["on"] == JsonPrimitive(true), answer.on)
+            }
+            clock.settings.filterNotNull().first { it.on && it.scene == BuiltInScenes.all[5] }
 
             val mine = BuiltInScenes.all[3].copy(id = "a-test", name = "À moi")
             clock.save(mine)
