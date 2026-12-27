@@ -6,8 +6,6 @@
 #include "Scene.h"
 #include "Transitions.h"
 
-enum class Colon : uint8_t { Off, Steady, Pulse };
-
 struct Night {  // very dim and warm when the room is dark during these hours
     bool enabled = true;
     uint16_t from = 0;  // minutes since midnight
@@ -45,7 +43,6 @@ struct Settings {
     RoomBrightness room;           // when it is, and at night
     uint8_t boxBrightness = 100;   // 0..100, 0 turns the boxes off
     BoxLight boxLight;
-    Colon colon = Colon::Off;      // in the two middle boxes: it would disturb the objects there
     Transition transition = Transition::Fade;
     Night night;
     Scene scene = scenes::builtIn()[0];
@@ -57,7 +54,7 @@ struct Settings {
 
     bool operator==(const Settings& o) const {
         return on == o.on && autoBrightness == o.autoBrightness && brightness == o.brightness && room == o.room &&
-               boxBrightness == o.boxBrightness && boxLight == o.boxLight && colon == o.colon &&
-               transition == o.transition && night == o.night && scene == o.scene;
+               boxBrightness == o.boxBrightness && boxLight == o.boxLight && transition == o.transition &&
+               night == o.night && scene == o.scene;
     }
 };

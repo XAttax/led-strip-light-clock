@@ -51,7 +51,6 @@ The clock remembers 8 phones. One more replaces the oldest.
 | `roomBrightness` | `{"night", "dark", "lit", "bright"}`, 0 to 100: what the clock has learnt. No need to send it |
 | `boxBrightness` | 0 to 100, relative to the digits. 0 turns the boxes off |
 | `boxLight` | The boxes are display cases, each one lit by a single LED at its top. `{"followScene": false, "colors": [...]}`: a steady light, whatever the scene, in 1 colour for all of them or 14, row by row. `#000000` turns a box off. With `"followScene": true`, they show the `boxes` layer of the scene instead |
-| `colon` | `off`, `steady`, `pulse`: the two middle boxes as a ":", once they are calibrated. With a light of their own, they only breathe gently; with `followScene`, they take the `colon` colour of the scene |
 | `transition` | How digits change: `none`, `fade`, `wipe`, `morph`, `roll`, `comet`, `sparkle`, `neon`, or `surprise` for another one each time. The clock plays it as soon as it is chosen. Before version 2.2: only the first three |
 | `night` | `{"enabled", "from", "to", "warm"}`. `from` and `to` in minutes since midnight. During these hours, when the room is dark, the digits are barely lit (in amber if `warm`) and the boxes are off |
 | `scene` | The id of a scene, or a scene object, complete or not: missing fields keep their current value |
@@ -77,8 +76,7 @@ A scene is made of two layers, one for the digits and one for the boxes (shown o
 {
   "id": "ocean", "name": "Océan",
   "digits": {"effect": "waves", "colors": ["#1c5fd6", "#1e9be8", "#2fdccb", "#b8f5ea"], "speed": 45, "angle": 0},
-  "boxes": {"effect": "waves", "colors": ["#0b3fa8", "#1273c4", "#1cb8b0"], "speed": 35, "angle": 0},
-  "colon": "#d2fff6"
+  "boxes": {"effect": "waves", "colors": ["#0b3fa8", "#1273c4", "#1cb8b0"], "speed": 35, "angle": 0}
 }
 ```
 

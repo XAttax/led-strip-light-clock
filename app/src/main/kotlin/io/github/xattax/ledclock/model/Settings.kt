@@ -56,7 +56,6 @@ data class Scene(
     val name: String = "",
     val digits: Layer = Layer(),
     val boxes: Layer = Layer(),
-    val colon: Rgb = Rgb(0xffd9b0),
 )
 
 @Serializable
@@ -84,7 +83,6 @@ data class Settings(
     val brightness: Int = 50,
     val boxBrightness: Int = 100,
     val boxLight: BoxLight = BoxLight(),
-    val colon: String = "off",
     val transition: String = "fade",
     val night: Night = Night(),
     val scene: Scene = Scene(),

@@ -9,7 +9,6 @@ namespace geometry {
 constexpr int kColumns = 7;
 constexpr int kRows = 2;
 constexpr int kBoxes = kColumns * kRows;  // cells are numbered row by row, from the top left
-constexpr int kColonColumn = 3;           // between the hours and the minutes
 
 constexpr int kDigits = 4;  // digit 0 is the rightmost one: minute units
 constexpr int kSegments = 7;

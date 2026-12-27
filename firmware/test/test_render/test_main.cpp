@@ -30,7 +30,6 @@ struct Bench {
         moment.minuteOfDay = minuteOfDay;
         for (int i = 0; i < frames; i++) {
             moment.ms += step;
-            moment.second = moment.ms / 1000.0f;
             renderer.render(moment, frame);
         }
         output.encode(frame, kInOrder);
@@ -194,45 +193,6 @@ static void boxes_keep_their_own_light_whatever_the_scene() {
     bench.renderer.apply(settings);
     bench.settle(601);
     TEST_ASSERT_TRUE(bench.frame.boxes[1].b < 0.2f);  // embers: no more white
-}
-
-static void the_colon_only_makes_the_objects_breathe() {
-    Bench bench;
-    Settings settings;
-    settings.colon = Colon::Pulse;
-    settings.boxLight.own.colors[0] = rgb8(0xffffff);
-    bench.renderer.apply(settings);
-    float low = 9, high = 0;
-    for (int i = 0; i < 100; i++) {
-        bench.show(600, 1, 40);
-        TEST_ASSERT_EQUAL_FLOAT(bench.frame.boxes[3].r, bench.frame.boxes[3].b);  // still white
-        TEST_ASSERT_EQUAL_FLOAT(1, bench.frame.boxes[2].r);
-        low = std::min(low, bench.frame.boxes[3].r);
-        high = std::max(high, bench.frame.boxes[3].r);
-    }
-    TEST_ASSERT_TRUE(high > 0.98f && low > 0.5f && low < 0.6f);
-}
-
-static void the_colon_beats_in_the_middle_boxes_only_when_they_are_known() {
-    Bench bench;
-    Settings settings;
-    settings.boxLight.followScene = true;
-    settings.colon = Colon::Pulse;
-    bench.renderer.apply(settings);
-    float low = 9, high = 0;
-    for (int i = 0; i < 100; i++) {
-        bench.show(600, 1, 40);
-        const float top = bench.frame.boxes[3].r, bottom = bench.frame.boxes[10].r;
-        TEST_ASSERT_EQUAL_FLOAT(top, bottom);
-        low = std::min(low, top);
-        high = std::max(high, top);
-    }
-    TEST_ASSERT_TRUE(high > 0.95f && low < 0.35f);
-    TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.boxes[2].r);  // its neighbours keep the scene
-
-    bench.moment.boxesMapped = false;
-    bench.show(600);
-    TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.boxes[3].r);
 }
 
 static void box_leds_follow_the_calibration() {
@@ -525,8 +485,6 @@ int main() {
     RUN_TEST(the_wiring_never_carries_more_than_4_amps);
     RUN_TEST(night_is_dim_warm_and_keeps_its_shades);
     RUN_TEST(boxes_keep_their_own_light_whatever_the_scene);
-    RUN_TEST(the_colon_only_makes_the_objects_breathe);
-    RUN_TEST(the_colon_beats_in_the_middle_boxes_only_when_they_are_known);
     RUN_TEST(box_leds_follow_the_calibration);
     RUN_TEST(transitions_go_from_one_shape_to_the_other);
     RUN_TEST(surprise_plays_everything_but_never_twice_in_a_row);

@@ -20,8 +20,8 @@ android {
         applicationId = "io.github.xattax.ledclock"
         minSdk = 34  // the Pixel 8 Pro shipped with Android 14
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.2.0"
+        versionCode = 6
+        versionName = "1.2.1"
     }
 
     buildTypes {

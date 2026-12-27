@@ -119,8 +119,8 @@ class RemoteClockTest {
             assertTrue("${fake.received.size} messages", fake.received.size in 10..40)
             assertTrue(fake.received.all { it.keys == setOf("brightness") })
             assertEquals(100, clock.settings.value!!.brightness)
-            fake.say(Settings(brightness = 100, colon = "pulse"))
-            until("the clock is listened to again") { clock.settings.value!!.colon == "pulse" }
+            fake.say(Settings(brightness = 100, transition = "comet"))
+            until("the clock is listened to again") { clock.settings.value!!.transition == "comet" }
         }
     }
 

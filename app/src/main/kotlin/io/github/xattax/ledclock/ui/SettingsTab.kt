@@ -104,12 +104,6 @@ fun SettingsTab(clock: Clock, demo: Boolean, onCalibrate: () -> Unit, onForget: 
             }
         }
         Section("Les vitrines") {
-            Labelled("« : » dans celles du milieu") {
-                Choice(
-                    listOf("off" to "Aucun", "pulse" to "Il respire", "steady" to "Fixe"), settings.colon,
-                    { value -> clock.edit { it.copy(colon = value) } }, Modifier.padding(vertical = 4.dp),
-                )
-            }
             Text(
                 if (mapped) "L'horloge sait quelle LED éclaire quelle vitrine. Refais-le si tu as touché au câblage."
                 else "L'horloge ne sait pas encore quelle LED éclaire quelle vitrine : deux minutes suffisent pour lui apprendre.",
@@ -136,14 +130,6 @@ fun SettingsTab(clock: Clock, demo: Boolean, onCalibrate: () -> Unit, onForget: 
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(PanelShape).background(Night.surface).padding(horizontal = 20.dp, vertical = 16.dp)) {
         Text(title, style = Type.title, color = Night.text)
-        content()
-    }
-}
-
-@Composable
-private fun Labelled(label: String, content: @Composable () -> Unit) {
-    Column(Modifier.padding(top = 10.dp)) {
-        Text(label, style = Type.body, color = Night.text)
         content()
     }
 }

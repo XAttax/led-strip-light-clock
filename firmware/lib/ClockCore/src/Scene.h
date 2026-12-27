@@ -39,9 +39,8 @@ struct Scene {
     char name[41] = "";  // UTF-8
     Layer digits;
     Layer boxes;
-    Rgb8 colon{255, 217, 176};
 
-    bool sameLook(const Scene& o) const { return digits == o.digits && boxes == o.boxes && colon == o.colon; }
+    bool sameLook(const Scene& o) const { return digits == o.digits && boxes == o.boxes; }
     bool operator==(const Scene& o) const {
         return sameLook(o) && std::strcmp(id, o.id) == 0 && std::strcmp(name, o.name) == 0;
     }

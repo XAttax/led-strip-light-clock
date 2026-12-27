@@ -80,7 +80,6 @@ void Display::draw(uint32_t now) {
         tm local{};
         localtime_r(&clock.tv_sec, &local);
         moment.minuteOfDay = local.tm_hour * 60 + local.tm_min;
-        moment.second = local.tm_sec + clock.tv_usec / 1e6f;
     }
     readSensor(moment.minuteOfDay);
     moment.night = m_ambient.room().night;

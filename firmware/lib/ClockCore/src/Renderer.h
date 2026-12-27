@@ -20,7 +20,6 @@ struct Notice {
 struct Moment {
     uint32_t ms = 0;     // since startup
     int minuteOfDay = -1;  // -1: the time is not known yet
-    float second = 0;
     float level = 0.1f;    // brightness wanted for this instant
     bool night = false;
     bool setup = false;    // waiting for Wi-Fi credentials
@@ -59,7 +58,6 @@ private:
     Settings m_settings;
     Painter m_digitPainter, m_boxPainter;
     Layer m_boxLayer;  // the one that m_boxPainter paints
-    Rgb m_colon;
     Look m_look{}, m_previousLook{};
     float m_sceneFade = 1;  // from m_previousLook to the current scene
     float m_sceneFadeSeconds = 1;

@@ -84,7 +84,7 @@ class EmulatedClockTest {
 
             // What the user drags survives, and everything is accepted by the clock.
             for (value in 0..100 step 4) {
-                clock.edit { it.copy(brightness = value, night = it.night.copy(from = value * 10), transition = "wipe", colon = "pulse") }
+                clock.edit { it.copy(brightness = value, night = it.night.copy(from = value * 10), transition = "wipe") }
                 delay(16)
             }
             delay(1_500)

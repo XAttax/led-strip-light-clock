@@ -21,10 +21,10 @@ static void settings_survive_a_round_trip() {
     TEST_ASSERT_NULL(patch(original, R"({"on":false,"autoBrightness":false,"brightness":73,"boxBrightness":20,
         "roomBrightness":{"night":6,"dark":16.7,"lit":39.9,"bright":53.2},
         "boxLight":{"followScene":true,"colors":["#ffffff","#00ff00"]},
-        "colon":"steady","transition":"wipe","night":{"enabled":true,"from":1350,"to":420,"warm":false},
+        "transition":"wipe","night":{"enabled":true,"from":1350,"to":420,"warm":false},
         "scene":{"id":"mine","name":"Salon d'été ☀","digits":{"effect":"gradient","colors":["#010203","#FFeeDD"],
         "speed":0,"angle":-90},"boxes":{"effect":"paint","colors":["#000000","#111111","#222222","#333333","#444444",
-        "#555555","#666666","#777777","#888888","#999999","#aaaaaa","#bbbbbb","#cccccc","#dddddd"]},"colon":"#abcdef"}})"));
+        "#555555","#666666","#777777","#888888","#999999","#aaaaaa","#bbbbbb","#cccccc","#dddddd"]}}})"));
     std::string json;
     {
         JsonDocument doc;
@@ -41,13 +41,13 @@ static void settings_survive_a_round_trip() {
 
 static void restoring_skips_only_what_is_unknown() {
     JsonDocument doc;
-    deserializeJson(doc, R"({"brightness":73,"transition":"from-the-future","hologram":{"on":true},"colon":"pulse",
+    deserializeJson(doc, R"({"brightness":73,"transition":"from-the-future","hologram":{"on":true},"night":{"from":60},
         "scene":{"id":"mine","name":"À moi","digits":{"effect":"unknown-too"}},"boxBrightness":20})");
     Settings settings, expected;
     settingsjson::restore(doc.as<JsonObjectConst>(), settings, find, nullptr);
     expected.brightness = 73;
     expected.room = RoomBrightness::fromTaste(73);  // saved before version 2.3
-    expected.colon = Colon::Pulse;
+    expected.night.from = 60;
     expected.boxBrightness = 20;
     TEST_ASSERT_TRUE(settings == expected);
 
@@ -84,12 +84,12 @@ static void invalid_patches_change_nothing() {
              R"([])", R"(12)", R"({"on":"yes"})", R"({"brightness":101})", R"({"brightness":-1})", R"({"brightness":"50"})",
              R"({"roomBrightness":50})",
              R"({"roomBrightness":{"dark":101}})", R"({"roomBrightness":{"night":-0.1}})", R"({"roomBrightness":{"lit":"40"}})", R"({"boxLight":true})", R"({"boxLight":{"followScene":1}})", R"({"boxLight":{"colors":[]}})",
-             R"({"boxLight":{"colors":["white"]}})", R"({"colon":"blink"})", R"({"colon":null})", R"({"transition":3})", R"({"night":true})",
+             R"({"boxLight":{"colors":["white"]}})", R"({"transition":3})", R"({"night":true})",
              R"({"night":{"from":1440}})", R"({"scene":"nope"})", R"({"scene":null})", R"({"scene":{"digits":[]}})",
              R"({"scene":{"digits":{"effect":"fire"}}})", R"({"scene":{"digits":{"colors":[]}}})",
              R"({"scene":{"digits":{"colors":"#ffffff"}}})", R"({"scene":{"digits":{"colors":["red"]}}})",
              R"({"scene":{"digits":{"colors":["#12345g"]}}})", R"({"scene":{"digits":{"colors":[1]}}})",
-             R"({"scene":{"digits":{"speed":200}}})", R"({"scene":{"colon":"#fff"}})", R"({"scene":{"id":"No Way"}})",
+             R"({"scene":{"digits":{"speed":200}}})", R"({"scene":{"id":"No Way"}})",
              R"({"scene":{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}})",
              R"({"scene":{"name":"a name that is much, much too long to be kept"}})",
              R"({"brightness":20,"scene":{"digits":{"colors":["#000000","#000000","#000000","#000000","#000000","#000000",

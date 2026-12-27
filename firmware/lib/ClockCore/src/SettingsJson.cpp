@@ -5,7 +5,6 @@
 
 namespace {
 
-constexpr const char* kColons[] = {"off", "steady", "pulse"};
 constexpr const char* kTransitions[] = {"none",  "fade",    "wipe", "morph",   "roll",
                                         "comet", "sparkle", "neon", "surprise"};
 static_assert(sizeof kTransitions / sizeof *kTransitions == static_cast<size_t>(Transition::Surprise) + 1, "names");
@@ -131,7 +130,6 @@ void write(const Scene& scene, JsonObject out) {
     out["name"] = const_cast<char*>(scene.name);
     writeLayer(scene.digits, out["digits"].to<JsonObject>());
     writeLayer(scene.boxes, out["boxes"].to<JsonObject>());
-    writeColor(out["colon"].to<JsonVariant>(), scene.colon);
 }
 
 const char* apply(JsonVariantConst patch, Scene& scene) {
@@ -143,8 +141,6 @@ const char* apply(JsonVariantConst patch, Scene& scene) {
     if (!readText(patch["name"], next.name)) return "name: 40 bytes at most";
     if (const char* error = readLayer(patch["digits"], next.digits)) return error;
     if (const char* error = readLayer(patch["boxes"], next.boxes)) return error;
-    const JsonVariantConst colon = patch["colon"];
-    if (!colon.isUnbound() && !readColor(colon, next.colon)) return "a color must look like #ff8800";
     scene = next;
     return nullptr;
 }
@@ -162,7 +158,6 @@ void write(const Settings& s, JsonObject out) {
     JsonObject boxLight = out["boxLight"].to<JsonObject>();
     boxLight["followScene"] = s.boxLight.followScene;
     writeColors(s.boxLight.own, boxLight["colors"].to<JsonArray>());
-    out["colon"] = kColons[static_cast<int>(s.colon)];
     out["transition"] = kTransitions[static_cast<int>(s.transition)];
     JsonObject night = out["night"].to<JsonObject>();
     night["enabled"] = s.night.enabled;
@@ -179,7 +174,6 @@ const char* apply(JsonVariantConst patch, Settings& settings, FindScene find, vo
     if (!readBool(patch["autoBrightness"], next.autoBrightness)) return "autoBrightness: true or false";
     if (!readNumber(patch["brightness"], next.brightness, 0, 100)) return "brightness: 0 to 100";
     if (!readNumber(patch["boxBrightness"], next.boxBrightness, 0, 100)) return "boxBrightness: 0 to 100";
-    if (!readChoice(patch["colon"], next.colon, kColons)) return "colon: off, steady or pulse";
     if (!readChoice(patch["transition"], next.transition, kTransitions)) return "unknown transition";
 
     const JsonVariantConst room = patch["roomBrightness"];

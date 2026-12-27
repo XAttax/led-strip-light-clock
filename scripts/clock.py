@@ -8,7 +8,7 @@
     python3 scripts/clock.py boxes warm                every box in warm white (or neutral, cold, #ff8800, off)
     python3 scripts/clock.py boxes 3 red               only the third one
     python3 scripts/clock.py boxes scene               they follow the scene
-    python3 scripts/clock.py set brightness=70 colon=steady on=true
+    python3 scripts/clock.py set brightness=70 transition=comet on=true
     python3 scripts/clock.py timer 12m30               countdown (also 90, 5m, 1h30m; then pause, resume, stop, +60)
     python3 scripts/clock.py watch                     live view in the terminal
 """

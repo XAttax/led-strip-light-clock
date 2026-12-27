@@ -66,7 +66,6 @@ void Renderer::apply(const Settings& settings) {
         m_boxLayer = boxes;
     }
     m_settings = settings;
-    m_colon = toLinear(settings.scene.colon);
 }
 
 void Renderer::paint(const Moment& moment, float seconds) {
@@ -202,16 +201,9 @@ void Renderer::drawDigits(const Moment& moment, Frame& out) const {
 }
 
 void Renderer::drawBoxes(const Moment& moment, Frame& out) const {
-    const bool showColon = m_settings.colon != Colon::Off && moment.boxesMapped && moment.minuteOfDay >= 0;
-    // One slow beat every two seconds, in step with the seconds of the clock. Boxes that light an object
-    // keep their colour and only breathe a little; in a scene, the colon stands out more.
-    const bool own = !m_settings.boxLight.followScene;
-    const float depth = m_settings.colon == Colon::Pulse ? (own ? 0.45f : 0.7f) : 0;
-    const float beat = 1 - depth * (0.5f - 0.5f * std::cos(std::fmod(moment.second, 2.0f) * 3.14159265f));
     for (int cell = 0; cell < kBoxes; cell++) {
         const int column = cell % kColumns;
         Rgb color = m_look[kDigitLeds + cell];
-        if (showColon && column == kColonColumn) color = (own ? color : m_colon) * beat;
         if (moment.notice.kind == Notice::Code) {  // the time left drains to the left
             const float edge = moment.notice.progress * kColumns - column;
             color = kNoticeColor * (moment.boxesMapped ? std::clamp(edge, 0.03f, 1.0f) : 0.3f);

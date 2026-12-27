@@ -196,19 +196,19 @@ object BuiltInScenes {
         Layer(effect, colors.map { Rgb(it) }, speed, angle)
 
     val all = listOf(
-        Scene("classic", "Classique", layer("paint", 50, 0xf1704f, 0x65cafa), layer("paint", 50, 0x00c2e4), Rgb(0xffd9b0)),
+        Scene("classic", "Classique", layer("paint", 50, 0xf1704f, 0x65cafa), layer("paint", 50, 0x00c2e4)),
         Scene("sunset", "Coucher de soleil", layer("gradient", 30, 0x9a3fd0, 0xf0457a, 0xff7a3d, 0xffc15e, angle = 80),
-            layer("gradient", 30, 0x6a2fb0, 0xd83a78, 0xff7a3d, angle = 80), Rgb(0xffd08a)),
+            layer("gradient", 30, 0x6a2fb0, 0xd83a78, 0xff7a3d, angle = 80)),
         Scene("ocean", "Océan", layer("waves", 45, 0x1c5fd6, 0x1e9be8, 0x2fdccb, 0xb8f5ea),
-            layer("waves", 35, 0x0b3fa8, 0x1273c4, 0x1cb8b0), Rgb(0xd2fff6)),
+            layer("waves", 35, 0x0b3fa8, 0x1273c4, 0x1cb8b0)),
         Scene("aurora", "Aurore", layer("aurora", 45, 0x2ff0a5, 0x35d6ee, 0x8f6bff, 0xf070d0),
-            layer("aurora", 40, 0x14a878, 0x2a7fd0, 0x6a45d8), Rgb(0xd8ffe9)),
+            layer("aurora", 40, 0x14a878, 0x2a7fd0, 0x6a45d8)),
         Scene("embers", "Braises", layer("embers", 50, 0xff2a0a, 0xff5f1a, 0xffb040),
-            layer("embers", 45, 0x8a1202, 0xf03a0c, 0xff8a2c), Rgb(0xffc070)),
+            layer("embers", 45, 0x8a1202, 0xf03a0c, 0xff8a2c)),
         Scene("forest", "Forêt", layer("waves", 25, 0x2f9a4a, 0x74cc48, 0xd4ea70),
-            layer("waves", 20, 0x176a38, 0x2f9560, 0xc8b858), Rgb(0xf2f0b0)),
+            layer("waves", 20, 0x176a38, 0x2f9560, 0xc8b858)),
         Scene("christmas", "Noël", layer("twinkle", 50, 0xf02a35, 0x25b858, 0xffe3a3),
-            layer("twinkle", 50, 0x1c9a48, 0xe02530, 0xffdf9a), Rgb(0xffe9c0)),
-        Scene("candle", "Bougie", layer("candle", 50, 0xff8a2a, 0xffc873), layer("candle", 50, 0xe06a18, 0xffa648), Rgb(0xffc880)),
+            layer("twinkle", 50, 0x1c9a48, 0xe02530, 0xffdf9a)),
+        Scene("candle", "Bougie", layer("candle", 50, 0xff8a2a, 0xffc873), layer("candle", 50, 0xe06a18, 0xffa648)),
     )
 }
