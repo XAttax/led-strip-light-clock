@@ -3,8 +3,11 @@
 #include <Renderer.h>
 #include <unity.h>
 
+#include <string>
+
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <memory>
 
 using namespace geometry;
@@ -248,6 +251,95 @@ static void box_leds_follow_the_calibration() {
     for (int led = 0; led < kBoxes; led++) TEST_ASSERT_EQUAL(led == 5, bench.output.boxes[led * 3] > 0);
 }
 
+constexpr Transition kAnimated[] = {Transition::Fade,  Transition::Wipe,    Transition::Morph, Transition::Roll,
+                                    Transition::Comet, Transition::Sparkle, Transition::Neon};
+
+static void transitions_go_from_one_shape_to_the_other() {
+    for (Transition transition : kAnimated) {
+        for (int before = 0; before <= 10; before++) {  // 10: blank
+            for (int after = 0; after <= 10; after++) {
+                const uint8_t from = glyphs::digit(before), to = glyphs::digit(after);
+                float moved = 0;
+                for (int led = 0; led < 63; led++) {
+                    const bool was = from >> (led / 9) & 1, is = to >> (led / 9) & 1;
+                    auto last = transitions::at(transition, from, to, led, 0.001f, before);
+                    TEST_ASSERT_FLOAT_WITHIN(0.13f, was, last.amount);
+                    for (float t = 0; t <= 1; t += 0.01f) {
+                        const auto light = transitions::at(transition, from, to, led, t, before);
+                        TEST_ASSERT_TRUE(light.amount >= 0 && light.amount <= 1 && light.spark >= 0 && light.spark <= 1);
+                        moved = std::max(moved, std::fabs(light.amount - last.amount));
+                        last = light;
+                    }
+                    last = transitions::at(transition, from, to, led, 0.999f, before);
+                    TEST_ASSERT_FLOAT_WITHIN(0.05f, is, last.amount);  // no jump at the end
+                    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0, last.spark);
+                }
+                if (from == to) TEST_ASSERT_EQUAL_FLOAT(0, moved);
+            }
+        }
+    }
+}
+
+static void surprise_plays_everything_but_never_twice_in_a_row() {
+    Transition last = Transition::Surprise;
+    int seen = 0;
+    for (uint32_t i = 0; i < 300; i++) {
+        const Transition next = transitions::pick(i * 2654435761u >> 16, last);
+        TEST_ASSERT_TRUE(next != last && next > Transition::Fade && next < Transition::Surprise);
+        seen |= 1 << static_cast<int>(next);
+        last = next;
+    }
+    TEST_ASSERT_EQUAL(0b11111100, seen);
+}
+
+static void every_transition_ends_with_the_right_time() {
+    for (int i = 0; i <= static_cast<int>(Transition::Surprise); i++) {
+        Bench bench;
+        Settings settings;
+        settings.transition = static_cast<Transition>(i);
+        bench.renderer.apply(settings);
+        bench.settle(9 * 60 + 59);
+        bench.show(10 * 60, 110);  // 1.76 s: the four digits, one after the other
+        for (int led = 0; led < kDigitLeds; led++) {
+            const int values[4] = {0, 0, 0, 1};
+            const bool lit = glyphs::digit(values[led / 63]) >> (led / 9 % 7) & 1;
+            TEST_ASSERT_TRUE(lit == (brightest(bench.frame.digits[led]) > 0));
+        }
+    }
+}
+
+static void choosing_a_transition_plays_it_at_once() {
+    Bench bench;
+    bench.settle(600);
+    Settings settings;
+    settings.transition = Transition::Roll;
+    bench.renderer.apply(settings);
+    const auto still = bench.frame.digits;
+    const auto moved = [&] {
+        float most = 0;
+        for (int i = 0; i < kDigitLeds; i++) most = std::max(most, std::fabs(bench.frame.digits[i].r - still[i].r));
+        return most;
+    };
+    bench.show(600, 25);
+    TEST_ASSERT_TRUE(moved() > 0.3f);
+    bench.show(600, 60);
+    TEST_ASSERT_EQUAL_FLOAT(0, moved());
+    bench.show(600, 200);
+    TEST_ASSERT_EQUAL_FLOAT(0, moved());
+}
+
+static void a_transition_does_not_come_back_after_49_days() {
+    Bench bench;
+    bench.settle(600);
+    bench.show(601, 100);
+    const auto still = bench.frame.digits;
+    for (uint32_t days = 1; days <= 60; days++) {
+        bench.moment.ms += 24 * 3600 * 1000;
+        bench.show(601);
+        TEST_ASSERT_EQUAL_MEMORY(still.data(), bench.frame.digits.data(), sizeof still);
+    }
+}
+
 static void changes_are_gradual() {
     for (Transition transition : {Transition::Fade, Transition::Wipe}) {
         Bench bench;
@@ -264,26 +356,133 @@ static void changes_are_gradual() {
             *previous = bench.frame;
         }
         TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.digits[6 * 9 + 4].r);
-
-        settings.scene = plain(0x000000);
-        settings.scene.digits.colors[0] = rgb8(0xff0000);
-        bench.renderer.apply(settings);
-        bench.show(9);
-        TEST_ASSERT_TRUE(bench.frame.digits[0].g > 0.9f);
-        bench.show(9, 30);
-        TEST_ASSERT_TRUE(bench.frame.digits[0].g < 0.001f);
-
-        settings.on = false;
-        bench.renderer.apply(settings);
-        bench.show(9);
-        TEST_ASSERT_TRUE(bench.frame.digitLevel > 0);
-        bench.show(9, 50);
-        TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.digitLevel);
-        TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.boxLevel);
-        bench.moment.notice = {Notice::Code, 1234, 1};  // the pairing code shows up even then
-        bench.show(9);
-        TEST_ASSERT_TRUE(bench.frame.digitLevel > 0.1f);
     }
+
+    Bench bench;
+    Settings settings = withScene(plain(0xffffff));
+    std::strcpy(settings.scene.id, "white");
+    bench.renderer.apply(settings);
+    bench.settle(8);
+    settings.scene = plain(0xff0000);
+    std::strcpy(settings.scene.id, "red");
+    bench.renderer.apply(settings);
+    bench.show(8);
+    TEST_ASSERT_TRUE(bench.frame.digits[0].g > 0.9f);
+    bench.show(8, 30);
+    TEST_ASSERT_TRUE(bench.frame.digits[0].g < 0.001f);
+
+    settings.on = false;
+    bench.renderer.apply(settings);
+    bench.show(8);
+    TEST_ASSERT_TRUE(bench.frame.digitLevel > 0);
+    bench.show(8, 50);
+    TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.digitLevel);
+    TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.boxLevel);
+    bench.moment.notice = {Notice::Code, 1234, 1};  // the pairing code shows up even then
+    bench.show(8);
+    TEST_ASSERT_TRUE(bench.frame.digitLevel > 0.1f);
+}
+
+// A finger on the palette sends a colour every 33 ms: the wall must not trail behind.
+static void colours_keep_up_with_a_finger() {
+    Bench bench;
+    Settings settings = withScene(plain(0x000000));
+    bench.renderer.apply(settings);
+    bench.settle(8);
+    for (int i = 1; i <= 30; i++) {
+        settings.scene = plain(0x010000 * (i * 8));
+        settings.boxLight.own.colors[0] = rgb8(0x000001 * (i * 8));
+        bench.renderer.apply(settings);
+        bench.show(8, 2);
+    }
+    bench.show(8, 5);  // 80 ms later
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, toLinear(rgb8(0xf00000)).r, bench.frame.digits[0].r);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, toLinear(rgb8(0xf00000)).r, bench.frame.boxes[0].b);
+}
+
+static std::string shown(const Bench& bench) {  // what can be read on the wall, 4 digits
+    std::string text;
+    for (int d = kDigits - 1; d >= 0; d--) {
+        uint8_t shape = 0;
+        for (int s = 0; s < kSegments; s++) shape |= (brightest(bench.frame.digits[(d * 7 + s) * 9 + 4]) > 0) << s;
+        char figure = shape == glyphs::kBlank ? ' ' : '?';
+        for (int v = 0; v < 10; v++) if (glyphs::digit(v) == shape) figure = '0' + v;
+        text += figure;
+    }
+    return text;
+}
+
+static void a_countdown_takes_the_place_of_the_time() {
+    using State = Countdown::State;
+    Bench bench;
+    bench.settle(12 * 60 + 34);
+    TEST_ASSERT_EQUAL_STRING("1234", shown(bench).c_str());
+    const auto expect = [&](const char* text, State state, uint32_t leftMs) {
+        bench.moment.timer = {state, 0, leftMs};
+        bench.show(12 * 60 + 34, 60);
+        TEST_ASSERT_EQUAL_STRING(text, shown(bench).c_str());
+    };
+    expect(" 500", State::Running, 300'000);
+    expect(" 500", State::Running, 299'001);
+    expect(" 459", State::Running, 299'000);
+    expect(" 100", State::Running, 60'000);
+    expect("  59", State::Running, 59'000);
+    expect("  10", State::Running, 10'000);
+    expect("   9", State::Running, 9'000);
+    expect("   1", State::Running, 1);
+    expect("1005", State::Running, 605'000);
+    expect("9959", State::Running, 5'999'000);
+    expect(" 140", State::Running, 6'000'000);  // from 100 minutes on, hours and minutes
+    expect("2359", State::Running, 23 * 3'600'000 + 59 * 60'000);
+    expect(" 130", State::Paused, 90'000);
+    expect("0000", State::Done, 0);
+    expect("1234", State::Idle, 0);
+
+    bench.moment.timer = {State::Running, 0, 90'000};
+    bench.show(-1, 60);  // even before the network has given the time
+    TEST_ASSERT_EQUAL_STRING(" 130", shown(bench).c_str());
+    bench.moment.notice = {Notice::Code, 4321, 1};
+    bench.show(600, 60);
+    TEST_ASSERT_EQUAL_STRING("4321", shown(bench).c_str());
+    bench.moment.notice = {};
+    bench.moment.timer = {};
+    bench.show(5, 60);
+    TEST_ASSERT_EQUAL_STRING("0005", shown(bench).c_str());  // the time keeps its zeros
+}
+
+static void a_countdown_wakes_the_digits_of_a_clock_that_is_off() {
+    Bench bench;
+    Settings settings;
+    settings.on = false;
+    bench.renderer.apply(settings);
+    bench.settle(600);
+    TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.digitLevel);
+    bench.moment.timer = {Countdown::State::Running, 0, 90'000};
+    bench.show(600, 60);
+    TEST_ASSERT_TRUE(bench.frame.digitLevel > 0.05f);
+    TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.boxLevel);
+    bench.moment.timer = {};
+    bench.show(600, 60);
+    TEST_ASSERT_EQUAL_FLOAT(0, bench.frame.digitLevel);
+}
+
+static void the_end_of_a_countdown_can_be_seen_at_night() {
+    Bench bench;
+    bench.moment.night = true;
+    bench.moment.level = 1.2f / 255;
+    bench.settle(120);
+    const auto boxes = bench.frame.boxes;
+    bench.moment.timer = {Countdown::State::Done, 0, 0};
+    float low = 9, high = 0;
+    for (int i = 0; i < 200; i++) {
+        bench.show(120);
+        if (i < 100) continue;
+        const float light = brightest(bench.frame.digits[4]) * bench.frame.digitLevel;
+        low = std::min(low, light);
+        high = std::max(high, light);
+        TEST_ASSERT_EQUAL_MEMORY(boxes.data(), bench.frame.boxes.data(), sizeof boxes);  // the objects stay alone
+    }
+    TEST_ASSERT_TRUE(high > 0.1f && low < high * 0.2f);
 }
 
 static void waiting_for_the_time_is_never_black_nor_a_false_time() {
@@ -329,7 +528,16 @@ int main() {
     RUN_TEST(the_colon_only_makes_the_objects_breathe);
     RUN_TEST(the_colon_beats_in_the_middle_boxes_only_when_they_are_known);
     RUN_TEST(box_leds_follow_the_calibration);
+    RUN_TEST(transitions_go_from_one_shape_to_the_other);
+    RUN_TEST(surprise_plays_everything_but_never_twice_in_a_row);
+    RUN_TEST(every_transition_ends_with_the_right_time);
+    RUN_TEST(choosing_a_transition_plays_it_at_once);
+    RUN_TEST(a_transition_does_not_come_back_after_49_days);
     RUN_TEST(changes_are_gradual);
+    RUN_TEST(colours_keep_up_with_a_finger);
+    RUN_TEST(a_countdown_takes_the_place_of_the_time);
+    RUN_TEST(a_countdown_wakes_the_digits_of_a_clock_that_is_off);
+    RUN_TEST(the_end_of_a_countdown_can_be_seen_at_night);
     RUN_TEST(waiting_for_the_time_is_never_black_nor_a_false_time);
     RUN_TEST(animations_stay_smooth_for_months);
     return UNITY_END();

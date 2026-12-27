@@ -17,9 +17,12 @@ The firmware is written in C++17 for the Arduino framework and built with Platfo
   colour or white. They can also join the animation, or beat as the ":".
 - **Animated scenes**: Classic, Sunset, Ocean, Aurora, Embers, Forest, Christmas, Candle, and your own. Digits and boxes
   share the same space, so light flows across the whole clock at 60 images per second.
+- **Digits that change with style**: they fade, roll, flow into each other, sparkle, or let a comet redraw them.
+- **Countdown**: started from the phone, shown on the wall. The phone rings, even if the app is closed.
 - **Automatic time**: synchronised over NTP, with the European summer and winter time dates.
 - **Adaptive brightness**: a photoresistor measures the ambient light. At night, the digits turn to a very dim amber.
 - **Safe by design**: the current of the digits is limited to what their wiring carries, whatever the colours.
+- **Android app**: the clock redrawn on the phone, live, down to the light on the oak. Touch a digit or a case to colour it.
 - **Remote control**: an HTTP and WebSocket API, reserved to phones paired with a code that the clock displays.
 - **Updates that undo themselves**: a firmware that crashes, freezes or never gets online is replaced by the
   previous one, without any physical access to the board.
@@ -51,12 +54,14 @@ Default pin assignment (see `firmware/include/Board.h` to change it):
 | `firmware/src/Display.*` | Draws the digits and the boxes, in its own task. |
 | `firmware/src/Model.*` | Settings, saved scenes and calibration, kept in flash. |
 | `firmware/src/Api.*`, `Live.*`, `Access.*` | HTTP API, live WebSocket, paired phones. |
+| `firmware/src/Timer.*` | The countdown. |
 | `firmware/src/Network.*` | Wi-Fi, mDNS and the `Horloge-Setup` fallback. |
 | `firmware/src/Http.*` | HTTP server, in its own task so that no client can ever freeze the display. |
 | `firmware/src/FirmwareUpdate.*` | Signed updates over HTTP, plus ArduinoOTA. |
 | `firmware/src/BootGuard.*` | Returns to the previous firmware when the current one misbehaves. |
 | `firmware/emulator/` | Stand-ins for the hardware that QEMU does not emulate. |
 | `firmware/test/` | Unit tests. |
+| `app/` | Android app, in Kotlin and Compose. |
 | `scripts/` | Remote control, update, emulation and build tools. |
 
 ## Controlling the clock
@@ -67,8 +72,37 @@ The API is described in [docs/protocol.md](docs/protocol.md). From the command l
 python3 scripts/clock.py pair              # type the code that the clock shows
 python3 scripts/clock.py calibrate         # once: tell which box is which
 python3 scripts/clock.py scene ocean
-python3 scripts/clock.py set brightness=70 transition=wipe
+python3 scripts/clock.py set brightness=70 transition=comet
+python3 scripts/clock.py timer 12m30       # or: pause, resume, stop, +60
 python3 scripts/clock.py watch             # live view in the terminal
+```
+
+## Android app
+
+For Android 14 and later. It only talks to the clock, on the home network: no account, no server, no tracking.
+
+| Path, under `app/src/main/kotlin/.../ledclock` | Content |
+| --- | --- |
+| `model/` | Settings, geometry, effects and transitions: the same as in the firmware, which the tests check. No Android code. |
+| `data/` | HTTP and WebSocket connection, discovery on the network, demo mode. |
+| `timer/` | The notification of the countdown, and the alarm that rings at the end. |
+| `ui/TwinRenderer.kt` | Computes the light of each LED on the wood and in the cases. |
+| `ui/` | Screens and controls. |
+
+It builds with JDK 21 and the Android SDK (platform 37.2), whose path goes in `app/local.properties`:
+
+```sh
+cd app
+./gradlew testDebugUnitTest      # also draws every screen in build/pictures
+./gradlew assembleRelease        # build/outputs/apk/release/horloge-release.apk
+```
+
+To install it, enable *Wireless debugging* in the developer options of the phone, then:
+
+```sh
+adb pair 192.168.1.50:41234      # address and code from "Pair device with pairing code"
+adb connect 192.168.1.50:37123   # address at the top of the "Wireless debugging" page
+adb install -r build/outputs/apk/release/horloge-release.apk
 ```
 
 ## Getting started

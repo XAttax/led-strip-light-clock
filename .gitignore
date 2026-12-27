@@ -11,3 +11,9 @@ __pycache__/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Android app
+app/.gradle/
+app/.kotlin/
+app/build/
+app/local.properties

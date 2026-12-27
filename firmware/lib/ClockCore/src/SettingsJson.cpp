@@ -6,7 +6,9 @@
 namespace {
 
 constexpr const char* kColons[] = {"off", "steady", "pulse"};
-constexpr const char* kTransitions[] = {"none", "fade", "wipe"};
+constexpr const char* kTransitions[] = {"none",  "fade",    "wipe", "morph",   "roll",
+                                        "comet", "sparkle", "neon", "surprise"};
+static_assert(sizeof kTransitions / sizeof *kTransitions == static_cast<size_t>(Transition::Surprise) + 1, "names");
 
 void writeColor(JsonVariant out, Rgb8 c) {
     char text[8];
@@ -164,7 +166,7 @@ const char* apply(JsonVariantConst patch, Settings& settings, FindScene find, vo
     if (!readNumber(patch["brightness"], next.brightness, 0, 100)) return "brightness: 0 to 100";
     if (!readNumber(patch["boxBrightness"], next.boxBrightness, 0, 100)) return "boxBrightness: 0 to 100";
     if (!readChoice(patch["colon"], next.colon, kColons)) return "colon: off, steady or pulse";
-    if (!readChoice(patch["transition"], next.transition, kTransitions)) return "transition: none, fade or wipe";
+    if (!readChoice(patch["transition"], next.transition, kTransitions)) return "unknown transition";
 
     const JsonVariantConst boxLight = patch["boxLight"];
     if (!boxLight.isUnbound()) {
@@ -192,6 +194,14 @@ const char* apply(JsonVariantConst patch, Settings& settings, FindScene find, vo
     }
     settings = next;
     return nullptr;
+}
+
+void restore(JsonObjectConst saved, Settings& settings, FindScene find, void* context) {
+    for (JsonPairConst field : saved) {
+        JsonDocument one;
+        one[field.key()] = field.value();
+        apply(one.as<JsonVariantConst>(), settings, find, context);
+    }
 }
 
 }  // namespace settingsjson

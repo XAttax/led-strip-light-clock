@@ -18,8 +18,9 @@ class Display {
 public:
     explicit Display(const Model& model) : m_model(model) {}
 
-    using NoticeSource = std::function<Notice(uint32_t now)>;
-    void begin(NoticeSource notice);
+    // Tells what takes the place of the time, if anything.
+    using Overlay = std::function<void(Moment& moment)>;
+    void begin(Overlay overlay);
     void setSetupMode(bool setup) { m_setupMode = setup; }
 
     struct Status {
@@ -51,7 +52,7 @@ private:
     void captureLive(uint32_t now);
 
     const Model& m_model;
-    NoticeSource m_notice;
+    Overlay m_overlay;
     std::atomic<bool> m_setupMode{false};
     std::atomic<uint32_t> m_lastImageAt{0};
 

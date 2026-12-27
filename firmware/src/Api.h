@@ -5,11 +5,13 @@
 #include "Access.h"
 #include "Display.h"
 #include "Model.h"
+#include "Timer.h"
 
 // The HTTP API used by the app and the scripts: see docs/protocol.md.
 class Api {
 public:
-    Api(Model& model, Display& display, Access& access) : m_model(model), m_display(display), m_access(access) {}
+    Api(Model& model, Display& display, Access& access, const Timer& timer)
+        : m_model(model), m_display(display), m_access(access), m_timer(timer) {}
     void begin(http::Server& server);
 
     // The box LED that the calibration wants to see alone, or -1.
@@ -28,6 +30,7 @@ private:
     Model& m_model;
     Display& m_display;
     Access& m_access;
+    const Timer& m_timer;
     std::atomic<int> m_solo{-1};
     std::atomic<uint32_t> m_soloAt{0};
 };

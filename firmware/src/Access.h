@@ -2,6 +2,7 @@
 
 #include <Pairing.h>
 
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -16,7 +17,12 @@ public:
 
     // True when the request carries the token of a paired phone. Otherwise answers 401.
     bool granted(httpd_req_t* request);
-    bool knows(httpd_req_t* request);
+    bool knows(httpd_req_t* request) { return !phoneOf(request).empty(); }
+
+    // What identifies the paired phone that sends the request, or nothing.
+    std::string phoneOf(httpd_req_t* request);
+    bool knows(const std::string& phone);
+    uint32_t departures() const { return m_departures; }  // grows when a phone is forgotten
 
     // The code to show, while a pairing is going on.
     bool pairing(uint32_t now, int& code, float& timeLeft);
@@ -34,4 +40,5 @@ private:
     std::mutex m_lock;
     Pairing m_pairing;
     std::vector<Phone> m_phones;  // oldest first
+    std::atomic<uint32_t> m_departures{0};
 };

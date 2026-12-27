@@ -22,8 +22,8 @@ constexpr time_t kClockSet = 1'700'000'000;  // anything earlier means that NTP 
 
 }  // namespace
 
-void Display::begin(NoticeSource notice) {
-    m_notice = std::move(notice);
+void Display::begin(Overlay overlay) {
+    m_overlay = std::move(overlay);
     analogReadResolution(12);
     m_ambient.addSample(analogRead(board::kSensorPin));
     m_digits.begin();
@@ -79,7 +79,7 @@ void Display::draw(uint32_t now) {
                                                              : AmbientLight::fixedLevel(m_settings.brightness);
     moment.setup = m_setupMode;
     moment.boxesMapped = m_model.boxesMapped();
-    moment.notice = m_notice(now);
+    m_overlay(moment);
 
     m_renderer.render(moment, m_frame);
     m_output.encode(m_frame, m_boxOrder);

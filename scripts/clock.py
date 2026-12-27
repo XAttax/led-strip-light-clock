@@ -9,6 +9,7 @@
     python3 scripts/clock.py boxes 3 red               only the third one
     python3 scripts/clock.py boxes scene               they follow the scene
     python3 scripts/clock.py set brightness=70 colon=steady on=true
+    python3 scripts/clock.py timer 12m30               countdown (also 90, 5m, 1h30m; then pause, resume, stop, +60)
     python3 scripts/clock.py watch                     live view in the terminal
 """
 
@@ -17,6 +18,7 @@ import base64
 import contextlib
 import json
 import os
+import re
 import socket
 import struct
 import sys
@@ -196,9 +198,25 @@ def light_boxes(clock: Clock, values: list[str]):
     clock.request("PATCH", "/settings", {"boxLight": {"followScene": False, "colors": colors}})
 
 
+def control_timer(clock: Clock, value: str):
+    if value in ("pause", "resume"):
+        answer = clock.request("PATCH", "/timer", {"paused": value == "pause"})
+    elif value == "stop":
+        answer = clock.request("DELETE", "/timer")
+    elif value.startswith("+") and value[1:].isdigit():
+        answer = clock.request("PATCH", "/timer", {"add": int(value[1:])})
+    else:
+        parts = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?(\d+)?s?", value)
+        if not value or not parts:
+            raise SystemExit("Exemples : timer 90, timer 5m, timer 12m30, timer 1h30m, timer pause, timer +60, timer stop")
+        hours, minutes, seconds = (int(part or 0) for part in parts.groups())
+        answer = clock.request("POST", "/timer", {"seconds": hours * 3600 + minutes * 60 + seconds})
+    print(f"{answer['state']}, reste {answer['left']:.0f} s sur {answer['duration']}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["pair", "calibrate", "state", "scenes", "scene", "boxes", "set", "watch"])
+    parser.add_argument("command", choices=["pair", "calibrate", "state", "scenes", "scene", "boxes", "set", "timer", "watch"])
     parser.add_argument("values", nargs="*")
     parser.add_argument("--host", default=HOST)
     parser.add_argument("--port", type=int, default=80)
@@ -234,6 +252,8 @@ def main() -> int:
                     text = json.loads(text)
                 patch[name] = text
             clock.request("PATCH", "/settings", patch)
+        elif options.command == "timer":
+            control_timer(clock, options.values[0] if options.values else "")
         elif options.command == "watch":
             with Live(clock) as live, contextlib.suppress(KeyboardInterrupt):
                 print("\x1b[2J")

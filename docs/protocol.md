@@ -30,6 +30,7 @@ The clock remembers 8 phones. One more replaces the oldest.
 | `version`, `uptime`, `time` | Firmware, seconds since startup, local time (`1970` until the network has given it) |
 | `paired` | Whether the token of this request is known |
 | `settings` | See below |
+| `timer` | See [Timer](#timer) |
 | `boxesMapped` | Whether the boxes are calibrated |
 | `saved` | `false` for a few seconds after a change: a power cut would lose it |
 | `light` | `sensor` 0 (bright room) to 4095 (dark), `brightness` of the digits 0 to 255, `night`, `amps` drawn by the digits, `limited`: the current limiter is at work |
@@ -50,7 +51,7 @@ The clock remembers 8 phones. One more replaces the oldest.
 | `boxBrightness` | 0 to 100, relative to the digits. 0 turns the boxes off |
 | `boxLight` | The boxes are display cases, each one lit by a single LED at its top. `{"followScene": false, "colors": [...]}`: a steady light, whatever the scene, in 1 colour for all of them or 14, row by row. `#000000` turns a box off. With `"followScene": true`, they show the `boxes` layer of the scene instead |
 | `colon` | `off`, `steady`, `pulse`: the two middle boxes as a ":", once they are calibrated. With a light of their own, they only breathe gently; with `followScene`, they take the `colon` colour of the scene |
-| `transition` | `none`, `fade`, `wipe`: how digits change |
+| `transition` | How digits change: `none`, `fade`, `wipe`, `morph`, `roll`, `comet`, `sparkle`, `neon`, or `surprise` for another one each time. The clock plays it as soon as it is chosen. Before version 2.2: only the first three |
 | `night` | `{"enabled", "from", "to", "warm"}`. `from` and `to` in minutes since midnight. During these hours, when the room is dark, the digits are barely lit (in amber if `warm`) and the boxes are off |
 | `scene` | The id of a scene, or a scene object, complete or not: missing fields keep their current value |
 
@@ -82,6 +83,25 @@ Colours are sRGB. `speed` goes from 0 to 100, 50 being the natural pace. An empt
 | `PUT /api/v1/scenes/{id}` | Saves a scene, 12 at most. Fields left out are taken from the current look. The id is chosen by the app: `a-z`, `0-9` and `-`, 24 characters at most |
 | `DELETE /api/v1/scenes/{id}` | Deletes a saved scene |
 
+## Timer
+
+A countdown that takes the place of the time (since version 2.2), as minutes and seconds, or hours and minutes from 100
+minutes on. Leading zeros are left out, until the `0000` of the end. The digits breathe while it is paused, beat for the last 10 seconds, then pulse for a minute once it is over.
+It shows up even when the clock is off, and leaves the boxes alone. A power cut ends it. The clock has no loudspeaker: the
+phone rings.
+
+| Request | Effect |
+| --- | --- |
+| `POST /api/v1/timer` `{"seconds": 300}` | Starts, instead of the current one if any. 1 to 86399 |
+| `PATCH /api/v1/timer` `{"paused": true}` | Pauses, or goes on with `false`. `409`: there is no countdown |
+| `PATCH /api/v1/timer` `{"add": 60}` | Adds seconds. Once it is over, starts again with them |
+| `DELETE /api/v1/timer` | Stops, back to the time |
+
+They all answer with the countdown, also found in the state and in the live view:
+`{"state": "running", "duration": 300, "left": 299.98}`. `state` is `idle`, `running`, `paused`, or `done` for the minute that
+follows the end. `duration` includes the seconds added. `left`, in seconds, is right at the instant it is sent: phones then
+count by themselves.
+
 ## Calibration
 
 The wiring order of the boxes is not documented, so the clock asks. Boxes are numbered 0 to 13, row by row from the
@@ -95,10 +115,11 @@ top left.
 ## Live
 
 `GET /api/v1/live` opens a WebSocket. It needs a token: without one, the clock closes it with code 4401.
+It does the same, at once, to a phone that is forgotten.
 
 - **Phone to clock**, text: the same JSON as `PATCH /api/v1/settings`. No answer if it is accepted, else `{"error": ...}`.
-- **Clock to phone**, text: `{"settings": {...}, "boxesMapped": true}` on connection and whenever something changes, whoever
-  changed it.
+- **Clock to phone**, text: `{"settings": {...}, "boxesMapped": true, "timer": {...}}` on connection and whenever something
+  changes, whoever changed it.
 - **Clock to phone**, binary: its image, about 15 times per second, 802 bytes.
 
 | Bytes | Content |

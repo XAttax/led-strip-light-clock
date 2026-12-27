@@ -275,7 +275,8 @@ def pairing():
         clock.wait("start", lambda s: True)
         stranger = client.Clock("127.0.0.1", clock.port)
         changes = [("PATCH", "/settings", {"on": False}), ("PUT", "/scenes/x", {"name": "x"}), ("DELETE", "/scenes/x", None),
-                   ("PUT", "/calibration", {"order": None}), ("POST", "/calibration/light", {"led": 1}), ("DELETE", "/pair", None)]
+                   ("PUT", "/calibration", {"order": None}), ("POST", "/calibration/light", {"led": 1}), ("POST", "/timer", {"seconds": 5}),
+                   ("PATCH", "/timer", {"add": 60}), ("DELETE", "/timer", None), ("DELETE", "/pair", None)]
         for token in ("", "0" * 32):
             stranger.token = token
             for change in changes:
@@ -300,10 +301,25 @@ def pairing():
         clock.wait("restart", lambda s: True)
         phone = clock.pair()
         assert phone.request("GET", "/state")["paired"]
-        phone.request("DELETE", "/pair")
+        clock.lines.clear()
+        other = clock.pair()
+        with client.Live(phone) as forgotten, client.Live(other) as kept:
+            forgotten.receive()
+            phone.request("DELETE", "/pair")
+            try:  # a live view that is already open ends too, at once
+                deadline = time.time() + 3
+                while time.time() < deadline:
+                    forgotten.receive()
+                raise AssertionError("a forgotten phone keeps its live view")
+            except ConnectionError as error:
+                assert "4401" in str(error), error
+            kept.send({"brightness": 33})
+            deadline = time.time() + 5
+            while not (isinstance(message := kept.receive(), dict) and message["settings"]["brightness"] == 33):
+                assert time.time() < deadline, "the other phone was disturbed"
         expect_refusal(401, phone.request, "PATCH", "/settings", {"on": False})
         assert clock.state()["settings"]["on"]
-        return clock, "15 intrusions refused"
+        return clock, "21 intrusions refused, a forgotten phone is disconnected"
 
 
 def memory():
@@ -322,6 +338,7 @@ def memory():
         expect_refusal(400, phone.request, "PUT", "/scenes/ocean", {"name": "built-in"})
         phone.request("DELETE", "/scenes/mine-3")
         phone.request("PATCH", "/settings", {"scene": "mine-7"})
+        phone.request("PATCH", "/settings", {"transition": "comet"})
         before = phone.request("GET", "/state")["settings"], phone.request("GET", "/scenes")
         clock.wait("everything written to flash", lambda s: s["saved"], 20)
         for _ in range(2):
@@ -333,6 +350,70 @@ def memory():
             assert after["boxesMapped"] and after["paired"]
         assert before[0]["scene"]["name"] == "Scène numéro 7 ☀" and len(before[1]["saved"]) == 11
         return clock, f"{after['memory']['free'] // 1024} KB free"
+
+
+def reading(image: bytes) -> str:
+    """What the digits of a live image say, or None in the middle of a change."""
+    shapes = {0: " ", 0x77: "0", 0x11: "1", 0x6B: "2", 0x3B: "3", 0x1D: "4", 0x3E: "5", 0x7E: "6", 0x13: "7", 0x7F: "8", 0x3F: "9"}
+    text = ""
+    for digit in (3, 2, 1, 0):
+        shape = 0
+        for segment in range(7):
+            first = 4 + (digit * 63 + segment * 9) * 3
+            leds = [max(image[first + i * 3:first + i * 3 + 3]) > 0 for i in range(9)]
+            if any(leds) != all(leds):
+                return None
+            shape |= leds[0] << segment
+        text += shapes.get(shape, "?")
+    return text
+
+
+def timer():
+    """countdown: shown on the wall, paused, extended, over, and every phone is told"""
+    with Clock() as clock:
+        clock.wait_confirmed("app0")
+        phone = clock.pair()
+        for bad in ({}, {"seconds": 0}, {"seconds": -5}, {"seconds": 86400}, {"seconds": "5"}):
+            expect_refusal(400, phone.request, "POST", "/timer", bad)
+        for change in ({"paused": True}, {"add": 60}):
+            expect_refusal(409, phone.request, "PATCH", "/timer", change)
+        with client.Live(phone) as live:
+            told, seen = [], []
+
+            def follow(seconds):
+                deadline = time.time() + seconds
+                while time.time() < deadline:
+                    message = live.receive()
+                    if isinstance(message, dict):
+                        told.append(message["timer"]["state"])
+                    elif (text := reading(message)) and (not seen or seen[-1] != text):
+                        seen.append(text)
+
+            assert live.receive()["timer"]["state"] == "idle"
+            answer = phone.request("POST", "/timer", {"seconds": 75})
+            assert answer["state"] == "running" and answer["duration"] == 75 and 74 < answer["left"] <= 75, answer
+            follow(2.5)
+            assert " 114" in seen and " 113" in seen, seen
+            for bad in ({}, {"paused": True, "add": 5}, {"add": 0}, {"paused": 1}):
+                expect_refusal(400, phone.request, "PATCH", "/timer", bad)
+            left = phone.request("PATCH", "/timer", {"paused": True})["left"]
+            time.sleep(1.5)
+            assert clock.state()["timer"]["left"] == left
+            answer = phone.request("PATCH", "/timer", {"add": 60})
+            assert abs(answer["left"] - left - 60) < 0.01 and answer["duration"] == 135, answer
+            assert phone.request("PATCH", "/timer", {"paused": False})["state"] == "running"
+            assert phone.request("DELETE", "/timer")["state"] == "idle"
+            told.clear(), seen.clear()
+            phone.request("POST", "/timer", {"seconds": 3})
+            follow(5)
+            assert [s for s in seen if s in ("   2", "   1", "0000")] == ["   2", "   1", "0000"], seen
+            assert told[-1] == "done", told
+            assert phone.request("PATCH", "/timer", {"add": 60})["left"] > 59
+            phone.request("DELETE", "/timer")
+            follow(1.5)
+            assert told[-1] == "idle" and " " not in seen[-1] and seen[-1] != "0000", (told, seen)
+        assert clock.starts == 1, "it restarted"
+        return clock, "75 s, paused, extended, stopped, then 3 s to the end"
 
 
 def bad_settings():
@@ -389,7 +470,7 @@ def live_view():
 
 
 SCENARIOS = [healthy, crash_old_bootloader, crash_recent_bootloader, vanishing_clients, frozen, offline, update_http, update_legacy,
-             bad_update, refusals, blind, pairing, memory, bad_settings, live_view]
+             bad_update, refusals, blind, pairing, memory, timer, bad_settings, live_view]
 
 
 # Crashes of QEMU, not of the firmware: version 1.1.0, stable on the real clock, has them just as often.

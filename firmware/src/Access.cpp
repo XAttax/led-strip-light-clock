@@ -47,15 +47,19 @@ void Access::save(const std::vector<Phone>& phones) {
     store.end();
 }
 
-bool Access::knows(httpd_req_t* request) {
-    const std::string token = tokenOf(request);
-    if (token.empty()) return false;
-    const std::string digest = hash::sha256(token);
+bool Access::knows(const std::string& phone) {
     std::lock_guard<std::mutex> lock(m_lock);
-    for (const Phone& phone : m_phones) {
-        if (hash::sameText(phone.tokenHash, digest)) return true;
+    for (const Phone& known : m_phones) {
+        if (hash::sameText(known.tokenHash, phone)) return true;
     }
     return false;
+}
+
+std::string Access::phoneOf(httpd_req_t* request) {
+    const std::string token = tokenOf(request);
+    if (token.empty()) return "";
+    const std::string digest = hash::sha256(token);
+    return knows(digest) ? digest : "";
 }
 
 bool Access::granted(httpd_req_t* request) {
@@ -109,7 +113,10 @@ esp_err_t Access::confirm(httpd_req_t* request) {
             case Pairing::Result::Closed: return http::sendError(request, "410 Gone", "ask for a new code");
             case Pairing::Result::Accepted: break;
         }
-        if (m_phones.size() >= kMaxPhones) m_phones.erase(m_phones.begin());
+        if (m_phones.size() >= kMaxPhones) {
+            m_phones.erase(m_phones.begin());
+            m_departures++;
+        }
         m_phones.push_back({hash::sha256(token), name});
         phones = m_phones;
     }
@@ -128,6 +135,7 @@ esp_err_t Access::forget(httpd_req_t* request) {
         for (auto it = m_phones.begin(); it != m_phones.end(); ++it) {
             if (it->tokenHash == digest) {
                 m_phones.erase(it);
+                m_departures++;
                 break;
             }
         }

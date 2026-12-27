@@ -51,6 +51,17 @@ PlatformIO lives in `~/.platformio/penv/bin/pio`.
 - `python3 scripts/clock.py` controls the clock (pairing, scenes, calibration, live view). Its token is in `~/.config/ledclock`
 - `python3 scripts/ota_push.py` dry run of an update (`--confirm X.Y.Z` really uploads: needs approval)
 
+The Android app is in `app/`. JDK, SDK and Gradle live in `~/.local/share/ledclock-tools` (`jdk`, `android`), without sudo:
+`export JAVA_HOME=~/.local/share/ledclock-tools/jdk ANDROID_HOME=~/.local/share/ledclock-tools/android`, then from `app/`:
+
+- `./gradlew testDebugUnitTest` unit tests, and pictures of every screen in `app/build/pictures`: look at them after a UI change
+- `python3 scripts/test_app.py` (from the root) the app's code against the real firmware in QEMU
+- `./gradlew assembleRelease` the APK for the phone (Pixel 8 Pro, Android 17), installed with adb over Wi-Fi
+
+After a change in `Painter.cpp`, `Scene.cpp`, `Transitions.cpp` or `Geometry.h`, change `app/.../model/` too, and refresh
+`painter.txt` or `transitions.txt` (see `app/src/test/reference/`). In Compose, never pass a reference to a local function
+(`::paint`) as a callback: two of them are equal even when what they captured differs, so the first one stays. Library versions are pinned in `app/gradle/libs.versions.toml`.
+
 The display task (`Display`), the main loop and the HTTP server are three separate tasks. A watchdog restarts the clock
 when one of the first two stalls for 15 s. Take a `FlashGuard` around every flash write: the LEDs glitch otherwise.
 The app and the clock talk as described in `docs/protocol.md`: keep it up to date.

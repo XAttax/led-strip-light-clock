@@ -59,6 +59,7 @@ esp_err_t Api::sendState(httpd_req_t* request) {
     doc["time"] = text;
 
     m_model.describeSettings(doc["settings"].to<JsonObject>());
+    m_timer.describe(doc["timer"].to<JsonObject>());
     doc["boxesMapped"] = m_model.boxesMapped();
     doc["saved"] = m_model.saved();
 

@@ -38,6 +38,30 @@ static void settings_survive_a_round_trip() {
     TEST_ASSERT_TRUE(json.size() < 1000);  // a string of 4000 bytes at most fits in the storage
 }
 
+static void restoring_skips_only_what_is_unknown() {
+    JsonDocument doc;
+    deserializeJson(doc, R"({"brightness":73,"transition":"from-the-future","hologram":{"on":true},"colon":"pulse",
+        "scene":{"id":"mine","name":"À moi","digits":{"effect":"unknown-too"}},"boxBrightness":20})");
+    Settings settings, expected;
+    settingsjson::restore(doc.as<JsonObjectConst>(), settings, find, nullptr);
+    expected.brightness = 73;
+    expected.colon = Colon::Pulse;
+    expected.boxBrightness = 20;
+    TEST_ASSERT_TRUE(settings == expected);
+
+    std::string names;  // every transition has a name that comes back
+    for (int i = 0; i <= static_cast<int>(Transition::Surprise); i++) {
+        settings.transition = static_cast<Transition>(i);
+        doc.clear();
+        settingsjson::write(settings, doc.to<JsonObject>());
+        names += doc["transition"].as<std::string>() + " ";
+        Settings copy;
+        settingsjson::restore(doc.as<JsonObjectConst>(), copy, find, nullptr);
+        TEST_ASSERT_TRUE(copy == settings);
+    }
+    TEST_ASSERT_EQUAL_STRING("none fade wipe morph roll comet sparkle neon surprise ", names.c_str());
+}
+
 static void a_patch_only_changes_what_it_names() {
     Settings settings, expected;
     TEST_ASSERT_NULL(patch(settings, R"({"brightness":10})"));
@@ -135,6 +159,7 @@ static void a_pairing_code_expires_and_resists_guessing() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(settings_survive_a_round_trip);
+    RUN_TEST(restoring_skips_only_what_is_unknown);
     RUN_TEST(a_patch_only_changes_what_it_names);
     RUN_TEST(invalid_patches_change_nothing);
     RUN_TEST(every_built_in_scene_is_valid);

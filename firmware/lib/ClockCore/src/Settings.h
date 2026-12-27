@@ -3,9 +3,9 @@
 #include <cstdint>
 
 #include "Scene.h"
+#include "Transitions.h"
 
 enum class Colon : uint8_t { Off, Steady, Pulse };
-enum class Transition : uint8_t { None, Fade, Wipe };
 
 struct Night {  // very dim and warm when the room is dark during these hours
     bool enabled = true;

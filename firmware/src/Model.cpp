@@ -49,7 +49,7 @@ void Model::load() {
         }
     }
     if (store.isKey(kSettings) && !deserializeJson(doc, store.getString(kSettings))) {
-        settingsjson::apply(doc.as<JsonVariantConst>(), m_settings, findScene, &m_library);
+        settingsjson::restore(doc.as<JsonObjectConst>(), m_settings, findScene, &m_library);
     }
     if (store.getBytesLength(kBoxOrder) == m_boxOrder.size()) {
         store.getBytes(kBoxOrder, m_boxOrder.data(), m_boxOrder.size());

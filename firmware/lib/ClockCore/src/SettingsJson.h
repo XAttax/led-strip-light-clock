@@ -16,6 +16,9 @@ using FindScene = const Scene* (*)(const char* id, void* context);
 const char* apply(JsonVariantConst patch, Settings& settings, FindScene find, void* context);
 const char* apply(JsonVariantConst patch, Scene& scene);
 
+// For settings that another version may have saved: what it does not understand is skipped, and only that.
+void restore(JsonObjectConst saved, Settings& settings, FindScene find, void* context);
+
 bool validId(const char* id);
 
 }  // namespace settingsjson

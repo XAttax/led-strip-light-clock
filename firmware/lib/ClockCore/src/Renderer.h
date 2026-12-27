@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "Color.h"
+#include "Countdown.h"
 #include "Geometry.h"
 #include "Painter.h"
 #include "Settings.h"
@@ -24,6 +25,7 @@ struct Moment {
     bool night = false;
     bool setup = false;    // waiting for Wi-Fi credentials
     bool boxesMapped = false;  // the wiring order of the boxes is known
+    Countdown::View timer;  // takes the place of the time
     Notice notice;
 };
 
@@ -49,7 +51,10 @@ private:
     void chooseShapes(const Moment& moment);
     void drawDigits(const Moment& moment, Frame& out) const;
     void drawBoxes(const Moment& moment, Frame& out) const;
-    float lit(int led, uint32_t ms) const;
+    void choose(const Moment& moment, bool notice, bool counting);
+    void turn(int digit, uint8_t from, uint32_t ms, int rank);
+    transitions::Light lit(int led, uint32_t ms) const;
+    float beat(const Moment& moment, float x) const;
 
     Settings m_settings;
     Painter m_digitPainter, m_boxPainter;
@@ -57,13 +62,17 @@ private:
     Rgb m_colon;
     Look m_look{}, m_previousLook{};
     float m_sceneFade = 1;  // from m_previousLook to the current scene
-    float m_power = 1;      // fades when the clock is turned on or off
+    float m_sceneFadeSeconds = 1;
+    float m_digitPower = 1, m_boxPower = 1;  // fade when the clock is turned on or off
     float m_digitLevel = 0;
     float m_boxLevel = 0;
     float m_warmth = 0;
     std::array<uint8_t, geometry::kDigits> m_shapes{}, m_previousShapes{};
     std::array<uint32_t, geometry::kDigits> m_changedAt{};
-    Transition m_transition = Transition::Fade;
+    Transition m_transition = Transition::Fade;  // the one being played
+    uint32_t m_transitionMs = 0;
+    int m_seed = 0;
+    bool m_replay = false;  // the user has just chosen a transition: show it
     uint32_t m_lastMs = 0;
     bool m_started = false;
 };

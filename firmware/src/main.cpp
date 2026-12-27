@@ -14,6 +14,7 @@
 #include "Live.h"
 #include "Model.h"
 #include "Network.h"
+#include "Timer.h"
 
 namespace {
 
@@ -28,9 +29,10 @@ Network network;
 FirmwareUpdate firmwareUpdate;
 Model model;
 Access phones;
+Timer timer{phones};
 Display display{model};
-Api api{model, display, phones};
-Live live{model, display, phones};
+Api api{model, display, phones, timer};
+Live live{model, display, phones, timer};
 
 Notice currentNotice(uint32_t now) {
     Notice notice;
@@ -46,6 +48,11 @@ Notice currentNotice(uint32_t now) {
     return notice;
 }
 
+void overlay(Moment& moment) {
+    moment.notice = currentNotice(moment.ms);
+    moment.timer = timer.view(moment.ms);
+}
+
 }  // namespace
 
 void setup() {
@@ -54,11 +61,12 @@ void setup() {
     enableLoopWDT();
 
     model.begin(bootguard::recentCrashes() >= 2);
-    display.begin(currentNotice);
+    display.begin(overlay);
     network.begin();
     server.begin();
     phones.begin(server);
     api.begin(server);
+    timer.begin(server);
     live.begin(server);
     network.serve(server);
     firmwareUpdate.begin(server);
@@ -73,6 +81,7 @@ void loop() {
     firmwareUpdate.loop();
     display.setSetupMode(network.setupMode());
     model.loop();
+    timer.loop();
     live.loop();
     // A firmware that shows nothing is not healthy, even if everything else works.
     if (display.drawing()) bootguard::loop(network.online(), network.setupInUse());
