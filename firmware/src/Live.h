@@ -19,7 +19,7 @@ public:
 private:
     esp_err_t handle(httpd_req_t* request);
     void broadcast();  // runs in the server task
-    uint32_t revision() const { return m_model.revision() + m_timer.revision(); }
+    uint32_t revision() const { return m_model.revision() + m_timer.revision() + m_display.lightRevision(); }
     void expelForgottenPhones();
     void sendToAll(httpd_ws_type_t type, const void* data, size_t size);
 

@@ -19,6 +19,7 @@ static const char* patch(Settings& settings, const std::string& json) {
 static void settings_survive_a_round_trip() {
     Settings original;
     TEST_ASSERT_NULL(patch(original, R"({"on":false,"autoBrightness":false,"brightness":73,"boxBrightness":20,
+        "roomBrightness":{"night":6,"dark":16.7,"lit":39.9,"bright":53.2},
         "boxLight":{"followScene":true,"colors":["#ffffff","#00ff00"]},
         "colon":"steady","transition":"wipe","night":{"enabled":true,"from":1350,"to":420,"warm":false},
         "scene":{"id":"mine","name":"Salon d'été ☀","digits":{"effect":"gradient","colors":["#010203","#FFeeDD"],
@@ -35,7 +36,7 @@ static void settings_survive_a_round_trip() {
     TEST_ASSERT_NULL(patch(copy, json));
     TEST_ASSERT_TRUE(copy == original);
     TEST_ASSERT_EQUAL_STRING("Salon d'été ☀", copy.scene.name);
-    TEST_ASSERT_TRUE(json.size() < 1000);  // a string of 4000 bytes at most fits in the storage
+    TEST_ASSERT_TRUE(json.size() < 1100);  // a string of 4000 bytes at most fits in the storage
 }
 
 static void restoring_skips_only_what_is_unknown() {
@@ -45,6 +46,7 @@ static void restoring_skips_only_what_is_unknown() {
     Settings settings, expected;
     settingsjson::restore(doc.as<JsonObjectConst>(), settings, find, nullptr);
     expected.brightness = 73;
+    expected.room = RoomBrightness::fromTaste(73);  // saved before version 2.3
     expected.colon = Colon::Pulse;
     expected.boxBrightness = 20;
     TEST_ASSERT_TRUE(settings == expected);
@@ -80,7 +82,8 @@ static void a_patch_only_changes_what_it_names() {
 static void invalid_patches_change_nothing() {
     for (const char* json : {
              R"([])", R"(12)", R"({"on":"yes"})", R"({"brightness":101})", R"({"brightness":-1})", R"({"brightness":"50"})",
-             R"({"boxLight":true})", R"({"boxLight":{"followScene":1}})", R"({"boxLight":{"colors":[]}})",
+             R"({"roomBrightness":50})",
+             R"({"roomBrightness":{"dark":101}})", R"({"roomBrightness":{"night":-0.1}})", R"({"roomBrightness":{"lit":"40"}})", R"({"boxLight":true})", R"({"boxLight":{"followScene":1}})", R"({"boxLight":{"colors":[]}})",
              R"({"boxLight":{"colors":["white"]}})", R"({"colon":"blink"})", R"({"colon":null})", R"({"transition":3})", R"({"night":true})",
              R"({"night":{"from":1440}})", R"({"scene":"nope"})", R"({"scene":null})", R"({"scene":{"digits":[]}})",
              R"({"scene":{"digits":{"effect":"fire"}}})", R"({"scene":{"digits":{"colors":[]}}})",

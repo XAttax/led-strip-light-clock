@@ -21,6 +21,9 @@ interface Clock {
     val look: StateFlow<Look?>
     val boxesMapped: StateFlow<Boolean>
 
+    /** The light around the clock: "night", "dark", "lit" or "bright". null when its firmware is too old (before 2.3). */
+    val room: StateFlow<String?>
+
     /** null when the clock has not said anything yet, or when its firmware is too old (before 2.2). */
     val timer: StateFlow<Countdown?>
 

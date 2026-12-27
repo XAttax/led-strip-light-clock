@@ -58,7 +58,7 @@ esp_err_t Api::sendState(httpd_req_t* request) {
     strftime(text, sizeof text, "%Y-%m-%dT%H:%M:%S%z", &local);
     doc["time"] = text;
 
-    m_model.describeSettings(doc["settings"].to<JsonObject>());
+    m_model.describeSettings(doc["settings"].to<JsonObject>(), m_display.room());
     m_timer.describe(doc["timer"].to<JsonObject>());
     doc["boxesMapped"] = m_model.boxesMapped();
     doc["saved"] = m_model.saved();
@@ -67,7 +67,7 @@ esp_err_t Api::sendState(httpd_req_t* request) {
     JsonObject light = doc["light"].to<JsonObject>();
     light["sensor"] = status.sensor;
     light["brightness"] = rounded(status.level * 255, 10);
-    light["night"] = status.night;
+    light["room"] = m_display.roomName();
     light["amps"] = rounded(status.digitAmps, 100);
     light["limited"] = status.limited;
 
@@ -97,11 +97,11 @@ esp_err_t Api::sendState(httpd_req_t* request) {
 esp_err_t Api::patchSettings(httpd_req_t* request) {
     JsonDocument body;
     if (!m_access.granted(request) || !http::readJson(request, body)) return ESP_OK;
-    if (const char* error = m_model.patchSettings(body.as<JsonVariantConst>())) {
+    if (const char* error = m_model.patchSettings(body.as<JsonVariantConst>(), m_display.room())) {
         return http::sendError(request, HTTPD_400, error);
     }
     JsonDocument doc;
-    m_model.describeSettings(doc.to<JsonObject>());
+    m_model.describeSettings(doc.to<JsonObject>(), m_display.room());
     return http::sendJson(request, doc);
 }
 

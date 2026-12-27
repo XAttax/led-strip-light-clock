@@ -56,7 +56,7 @@ esp_err_t Live::handle(httpd_req_t* request) {
     if (!request->sess_ctx || !m_access.knows(*static_cast<std::string*>(request->sess_ctx))) return ESP_FAIL;
 
     JsonDocument patch;
-    const char* error = deserializeJson(patch, text) ? "invalid JSON" : m_model.patchSettings(patch.as<JsonVariantConst>());
+    const char* error = deserializeJson(patch, text) ? "invalid JSON" : m_model.patchSettings(patch.as<JsonVariantConst>(), m_display.room());
     if (!error) return ESP_OK;
     JsonDocument answer;
     answer["error"] = error;
@@ -89,7 +89,8 @@ void Live::broadcast() {
     if (const uint32_t now = revision(); now != m_sentRevision) {
         m_sentRevision = now;
         JsonDocument doc;
-        m_model.describeSettings(doc["settings"].to<JsonObject>());
+        m_model.describeSettings(doc["settings"].to<JsonObject>(), m_display.room());
+        doc["room"] = m_display.roomName();
         doc["boxesMapped"] = m_model.boxesMapped();
         m_timer.describe(doc["timer"].to<JsonObject>());
         std::string body;

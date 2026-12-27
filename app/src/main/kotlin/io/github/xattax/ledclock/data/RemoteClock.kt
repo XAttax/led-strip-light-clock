@@ -50,6 +50,7 @@ class RemoteClock(
     override val settings = MutableStateFlow<Settings?>(null)
     override val look = MutableStateFlow<Look?>(null)
     override val boxesMapped = MutableStateFlow(false)
+    override val room = MutableStateFlow<String?>(null)
     override val timer = MutableStateFlow<Countdown?>(null)
 
     private val lock = Any()
@@ -103,6 +104,7 @@ class RemoteClock(
                     opened = true
                     synchronized(lock) { socket = webSocket }
                     boxesMapped.value = message.boxesMapped
+                    room.value = message.room
                     receive(fresh)
                     timer.value = message.timer?.let(::known)
                     link.value = Link.Online

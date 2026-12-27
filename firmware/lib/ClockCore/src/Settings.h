@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "RoomBrightness.h"
 #include "Scene.h"
 #include "Transitions.h"
 
@@ -40,7 +41,8 @@ struct BoxLight {
 struct Settings {
     bool on = true;
     bool autoBrightness = true;
-    uint8_t brightness = 50;       // 0..100
+    uint8_t brightness = 50;       // 0..100, when it is not automatic
+    RoomBrightness room;           // when it is, and at night
     uint8_t boxBrightness = 100;   // 0..100, 0 turns the boxes off
     BoxLight boxLight;
     Colon colon = Colon::Off;      // in the two middle boxes: it would disturb the objects there
@@ -48,9 +50,14 @@ struct Settings {
     Night night;
     Scene scene = scenes::builtIn()[0];
 
+    // How bright the digits are in this light, from 0 to 100.
+    float shownBrightness(const Room& now) const {
+        return now.night ? room.night : autoBrightness ? room.at(now.reading) : brightness;
+    }
+
     bool operator==(const Settings& o) const {
-        return on == o.on && autoBrightness == o.autoBrightness && brightness == o.brightness &&
-               boxBrightness == o.boxBrightness && boxLight == o.boxLight && colon == o.colon && transition == o.transition && night == o.night &&
-               scene == o.scene;
+        return on == o.on && autoBrightness == o.autoBrightness && brightness == o.brightness && room == o.room &&
+               boxBrightness == o.boxBrightness && boxLight == o.boxLight && colon == o.colon &&
+               transition == o.transition && night == o.night && scene == o.scene;
     }
 };

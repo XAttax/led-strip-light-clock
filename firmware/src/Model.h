@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ArduinoJson.h>
+#include <BrightnessWish.h>
 #include <Output.h>
 #include <SceneLibrary.h>
 #include <Settings.h>
@@ -24,11 +25,12 @@ public:
     bool boxesMapped() const { return m_boxesMapped; }
     bool saved() const { return !m_settingsDirty && !m_scenesDirty; }  // false: a power cut would lose something
 
-    void describeSettings(JsonObject out) const;
+    // Both ways, "brightness" is the one that the wall shows in this light.
+    void describeSettings(JsonObject out, const Room& room) const;
     void describeScenes(JsonObject out) const;
 
     // These return nullptr, or what is wrong with the request.
-    const char* patchSettings(JsonVariantConst patch);
+    const char* patchSettings(JsonVariantConst patch, const Room& room);
     const char* saveScene(const char* id, JsonVariantConst scene);
     const char* removeScene(const char* id);
     const char* setBoxOrder(JsonVariantConst order);  // cell of each LED along the wire, or null to forget
@@ -41,6 +43,7 @@ private:
 
     mutable std::mutex m_lock;
     Settings m_settings;
+    BrightnessWish m_wish;
     SceneLibrary m_library;
     Output::BoxOrder m_boxOrder{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
     std::atomic<bool> m_boxesMapped{false};

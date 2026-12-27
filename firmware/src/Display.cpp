@@ -54,6 +54,15 @@ void Display::readSensor(int minuteOfDay) {
     m_ambient.updateNight(m_settings.night.includes(minuteOfDay));
 }
 
+float Display::chooseBrightness(uint32_t now) {
+    const Room room = m_ambient.room();
+    const float brightness = m_settings.shownBrightness(room);
+    std::lock_guard<std::mutex> lock(m_lock);
+    m_room = room;
+    if (m_lightWatch.changed(brightness, room, now)) m_lightRevision++;
+    return brightness;
+}
+
 void Display::draw(uint32_t now) {
     const uint32_t started = micros();
     if (const uint32_t revision = m_model.revision(); revision != m_revision) {
@@ -74,9 +83,8 @@ void Display::draw(uint32_t now) {
         moment.second = local.tm_sec + clock.tv_usec / 1e6f;
     }
     readSensor(moment.minuteOfDay);
-    moment.night = m_ambient.night();
-    moment.level = m_settings.autoBrightness || moment.night ? m_ambient.level(m_settings.brightness)
-                                                             : AmbientLight::fixedLevel(m_settings.brightness);
+    moment.night = m_ambient.room().night;
+    moment.level = ledLevel(chooseBrightness(now), moment.night);
     moment.setup = m_setupMode;
     moment.boxesMapped = m_model.boxesMapped();
     m_overlay(moment);
@@ -92,9 +100,8 @@ void Display::draw(uint32_t now) {
 
     const float ms = (micros() - started) / 1000.0f;
     std::lock_guard<std::mutex> lock(m_lock);
-    m_status.sensor = lroundf(m_ambient.reading());
+    m_status.sensor = lroundf(m_room.reading);
     m_status.level = m_frame.digitLevel;
-    m_status.night = moment.night;
     m_status.digitAmps = m_output.digitAmps;
     m_status.limited = m_output.limited;
     m_status.averageMs += (ms - m_status.averageMs) * 0.02f;
@@ -146,6 +153,16 @@ void Display::captureLive(uint32_t now) {
 void Display::copyLive(Live& out) {
     std::lock_guard<std::mutex> lock(m_lock);
     out = m_live;
+}
+
+Room Display::room() {
+    std::lock_guard<std::mutex> lock(m_lock);
+    return m_room;
+}
+
+const char* Display::roomName() {
+    std::lock_guard<std::mutex> lock(m_lock);
+    return m_lightWatch.roomName();
 }
 
 Display::Status Display::status() {

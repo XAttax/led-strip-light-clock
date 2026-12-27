@@ -17,10 +17,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.xattax.ledclock.data.Clock
 import io.github.xattax.ledclock.model.Geometry
 import io.github.xattax.ledclock.model.Rgb
@@ -42,7 +44,8 @@ fun ColorsTab(settings: Settings, selection: Selection, onSelect: (Selection) ->
         else current.paintDigits(chosen.ifEmpty { (0 until Geometry.DIGITS).toSet() }, color, colorsOf(current, clock, false))
     }
 
-    FillingColumn(others = 340.dp) { padHeight ->
+    val room by clock.room.collectAsStateWithLifecycle()
+    FillingColumn(others = if (boxes) 340.dp else 370.dp) { padHeight ->
         Choice(
             listOf(Touch.Digits to "Chiffres", Touch.Boxes to "Vitrines"), selection.touch,
             { onSelect(selection.copy(touch = it)) },
@@ -73,10 +76,10 @@ fun ColorsTab(settings: Settings, selection: Selection, onSelect: (Selection) ->
                 SegmentSlider(
                     "Luminosité", settings.brightness, { v -> clock.edit { it.copy(brightness = v) } }, Modifier.weight(1f),
                 )
-                Chip(
-                    "Auto", settings.autoBrightness, { clock.edit { it.copy(autoBrightness = !it.autoBrightness) } },
-                    Modifier.width(92.dp), height = 52.dp,
-                )
+                LampButton("Auto", settings.autoBrightness, { on -> clock.edit { it.copy(autoBrightness = on) } }, Modifier.width(92.dp))
+            }
+            AnimatedContent(lightHint(settings.autoBrightness, room)) {
+                Text(it, Modifier.padding(horizontal = 8.dp), style = Type.small, color = Night.dim)
             }
         }
     }
@@ -106,6 +109,16 @@ private fun hint(settings: Settings, boxes: Boolean, chosen: Set<Int>) = when {
     boxes -> "ou touche-les sur l'horloge"
     chosen.size == 1 -> DIGIT_NAMES[chosen.first()]
     else -> "ou touche l'horloge"
+}
+
+/** What the clock makes of the light around it. Without this, nobody could tell that the automatic mode works. */
+private fun lightHint(automatic: Boolean, room: String?) = when {
+    room == "night" -> "Veilleuse : l'horloge retient ton réglage pour la nuit."
+    !automatic -> "Fixe : ne suit plus la lumière de la pièce."
+    room == "dark" -> "Pièce sombre : l'horloge retient ton réglage."
+    room == "bright" -> "Plein jour : l'horloge retient ton réglage."
+    room == "lit" -> "Pièce éclairée : l'horloge retient ton réglage."
+    else -> "Suit la lumière de la pièce."
 }
 
 /** The colours of the 4 digits or of the 14 boxes. */

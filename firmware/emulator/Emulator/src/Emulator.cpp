@@ -22,6 +22,7 @@ void IRAM_ATTR silenceEthernet() {
     REG_WRITE(kMode, 0xa000);  // its reset value: receiver and transmitter off
 }
 char fault[16] = "";
+volatile uint16_t sensor = 2000;  // a steady, moderately lit room
 
 void readFault() {
     // The data partition is unused by the emulated firmware: one 16-byte name per slot.
@@ -72,10 +73,11 @@ void misbehave(bool defaults) {
     if (strcmp(fault, "hang") == 0) vTaskDelay(portMAX_DELAY);
 }
 
+void setSensor(int reading) { sensor = reading; }
+
 }  // namespace emulator
 
-// A steady, moderately lit room.
-extern "C" uint16_t analogRead(uint8_t) { return 2000; }
+extern "C" uint16_t analogRead(uint8_t) { return sensor; }
 extern "C" void analogReadResolution(uint8_t) {}
 
 // -Wl,--wrap=espShow: the frame is ready, there is just no LED to receive it.

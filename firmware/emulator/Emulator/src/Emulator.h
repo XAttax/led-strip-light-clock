@@ -11,4 +11,7 @@ bool online();
 // `defaults`: the firmware ignored its stored settings.
 void misbehave(bool defaults);
 
+// What the light sensor reads from now on: 0 = bright, 4095 = dark.
+void setSensor(int reading);
+
 }  // namespace emulator

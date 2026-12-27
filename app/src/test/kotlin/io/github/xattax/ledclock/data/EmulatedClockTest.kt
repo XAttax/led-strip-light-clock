@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -38,7 +40,7 @@ class EmulatedClockTest {
         val now = { System.nanoTime() / 1_000_000 }
         val clock = RemoteClock(address, token, now) { null }
         val running = launch { clock.run() }
-        withTimeout(40_000) {
+        withTimeout(80_000) {
             clock.link.first { it == Link.Online }
 
             // Same scenes on both sides: the demo mode and the thumbnails tell the truth.
@@ -58,15 +60,27 @@ class EmulatedClockTest {
             println("touch to image: $delays ms")
             assertTrue("$delays", delays.sorted()[4] < 250)  // the emulator hiccups now and then
 
-            // The automatic brightness reaches the wall: the emulated room is bright, and 20 % is dim.
-            suspend fun wall(auto: Boolean): Float {
-                clock.edit { it.copy(brightness = 20, autoBrightness = auto) }
-                delay(4_000)
-                return clock.look.value!!.digitLevel
+            // The slider says what the wall shows, whether the user or the room has the last word.
+            suspend fun light(reading: Int, name: String): Int {
+                api.request("PUT", "/emulated/sensor", buildJsonObject { put("reading", JsonPrimitive(reading)) })
+                clock.room.first { it == name }
+                delay(7_000)
+                return clock.settings.value!!.brightness.also { assertEquals(it / 100f, clock.look.value!!.digitLevel, .015f) }
             }
-            val levels = listOf(wall(false), wall(true), wall(false))
-            println("touch auto: $levels")
-            assertTrue("$levels", levels[1] > levels[0] * 2 && levels[2] < levels[1] / 2)
+            suspend fun drag(to: Int): Int {
+                for (value in listOf(80, 5, to)) clock.edit { it.copy(brightness = value) }.also { delay(100) }
+                delay(2_500)
+                assertEquals(to / 100f, clock.look.value!!.digitLevel, .015f)
+                return clock.settings.value!!.brightness
+            }
+            clock.edit { it.copy(night = it.night.copy(enabled = false)) }
+            light(2600, "lit")
+            assertEquals(50f, drag(50).toFloat(), 1f)
+            assertTrue(light(4095, "dark") < 45)
+            assertEquals(20f, drag(20).toFloat(), 1f)
+            assertEquals(50f, light(2600, "lit").toFloat(), 1f)
+            clock.edit { it.copy(autoBrightness = false) }
+            assertEquals(50f, light(4095, "dark").toFloat(), 1f)
 
             // What the user drags survives, and everything is accepted by the clock.
             for (value in 0..100 step 4) {

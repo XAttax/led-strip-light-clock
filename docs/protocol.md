@@ -33,7 +33,7 @@ The clock remembers 8 phones. One more replaces the oldest.
 | `timer` | See [Timer](#timer) |
 | `boxesMapped` | Whether the boxes are calibrated |
 | `saved` | `false` for a few seconds after a change: a power cut would lose it |
-| `light` | `sensor` 0 (bright room) to 4095 (dark), `brightness` of the digits 0 to 255, `night`, `amps` drawn by the digits, `limited`: the current limiter is at work |
+| `light` | `sensor` 0 (bright room) to 4095 (dark), `room` as the clock sees it (`night`, `dark`, `lit` or `bright`), power of the digits `brightness` 0 to 255, `amps` drawn by the digits, `limited`: the current limiter is at work |
 | `drawing` | Images drawn, milliseconds per image: average, and worst since the previous request |
 | `wifi`, `memory`, `boot` | Health |
 
@@ -46,14 +46,28 @@ The clock remembers 8 phones. One more replaces the oldest.
 | Field | Values |
 | --- | --- |
 | `on` | `true`, `false` |
-| `autoBrightness` | `true`: follows the room |
-| `brightness` | 0 to 100. In automatic mode, 50 leaves the curve untouched, 0 divides it by 4 and 100 multiplies it by 4 |
+| `autoBrightness` | `true`: follows the light of the room. Turning it off freezes the brightness as it is |
+| `brightness` | 0 to 100, as the eye sees it. Always what the wall shows, so it changes by itself in automatic mode. Sending it changes the wall at once: see [Brightness](#brightness) |
+| `roomBrightness` | `{"night", "dark", "lit", "bright"}`, 0 to 100: what the clock has learnt. No need to send it |
 | `boxBrightness` | 0 to 100, relative to the digits. 0 turns the boxes off |
 | `boxLight` | The boxes are display cases, each one lit by a single LED at its top. `{"followScene": false, "colors": [...]}`: a steady light, whatever the scene, in 1 colour for all of them or 14, row by row. `#000000` turns a box off. With `"followScene": true`, they show the `boxes` layer of the scene instead |
 | `colon` | `off`, `steady`, `pulse`: the two middle boxes as a ":", once they are calibrated. With a light of their own, they only breathe gently; with `followScene`, they take the `colon` colour of the scene |
 | `transition` | How digits change: `none`, `fade`, `wipe`, `morph`, `roll`, `comet`, `sparkle`, `neon`, or `surprise` for another one each time. The clock plays it as soon as it is chosen. Before version 2.2: only the first three |
 | `night` | `{"enabled", "from", "to", "warm"}`. `from` and `to` in minutes since midnight. During these hours, when the room is dark, the digits are barely lit (in amber if `warm`) and the boxes are off |
 | `scene` | The id of a scene, or a scene object, complete or not: missing fields keep their current value |
+
+### Brightness
+
+There is a single number, `brightness`: the one that the wall shows now, and the one that the user wants now. The clock
+works out what to remember (since version 2.3; before that, `brightness` shifted the automatic curve instead):
+
+- **At night** (`room` is `night`), automatic or not: the brightness of the nights.
+- **In automatic mode**: the brightness for this kind of light. `roomBrightness` holds one for a dark room (sensor above
+  4000), one with the lamps on (2600) and one in full daylight (below 1000); in between, the clock slides from one to the
+  next. A wish in between moves its two neighbours. A brighter room never gets a dimmer clock.
+- **Otherwise**: the fixed brightness.
+
+Wishes that follow each other within a minute, in the same light, are one hesitation: only the last one leaves a trace.
 
 ## Scenes
 
@@ -118,8 +132,8 @@ top left.
 It does the same, at once, to a phone that is forgotten.
 
 - **Phone to clock**, text: the same JSON as `PATCH /api/v1/settings`. No answer if it is accepted, else `{"error": ...}`.
-- **Clock to phone**, text: `{"settings": {...}, "boxesMapped": true, "timer": {...}}` on connection and whenever something
-  changes, whoever changed it.
+- **Clock to phone**, text: `{"settings": {...}, "room": "lit", "boxesMapped": true, "timer": {...}}` on connection and
+  whenever something changes, whoever changed it. The light of the room counts: several messages per second while it changes.
 - **Clock to phone**, binary: its image, about 15 times per second, 802 bytes.
 
 | Bytes | Content |

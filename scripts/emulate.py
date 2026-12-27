@@ -416,6 +416,90 @@ def timer():
         return clock, "75 s, paused, extended, stopped, then 3 s to the end"
 
 
+def hear(live, expected):
+    """Waits for a message; the ones that tell about the light may come in between."""
+    deadline, message = time.time() + 5, None
+    while time.time() < deadline:
+        if isinstance(received := live.receive(), dict):
+            message = received
+            if expected(message):
+                return message
+    raise AssertionError(f"timeout, last message: {message}")
+
+
+class LivingRoom:
+    """A clock in a room whose light changes."""
+
+    def __init__(self, clock):
+        self.clock, self.phone = clock, clock.pair()
+        self.phone.request("PATCH", "/settings", {"night": {"enabled": False}})
+
+    def shown(self) -> int:
+        """The brightness that the settings give, once the wall has it too."""
+        def settled(state):
+            wall = 100 * (state["light"]["brightness"] / 255) ** (1 / 2.2)
+            return abs(wall - state["settings"]["brightness"]) < 1.2
+        return self.clock.wait("the wall agrees with the settings", settled, 6)["settings"]["brightness"]
+
+    def light(self, reading, name) -> int:
+        self.phone.request("PUT", "/emulated/sensor", {"reading": reading})
+        self.clock.wait(f"sensor at {reading}", lambda s: abs(s["light"]["sensor"] - reading) < 25 and s["light"]["room"] == name, 15)
+        return self.shown()
+
+    def choose(self, **patch) -> int:
+        self.phone.request("PATCH", "/settings", patch)
+        time.sleep(0.2)
+        return self.shown()
+
+
+def near(value, expected):
+    assert abs(value - expected) <= 1, f"{value} instead of {expected}"
+
+
+def room_light():
+    """automatic brightness: the clock follows the room, and so does the slider of the phone"""
+    with Clock() as clock:
+        clock.wait("start", lambda s: s["light"]["brightness"] > 5)
+        room = LivingRoom(clock)
+        lamps, dark = room.light(2600, "lit"), room.light(4095, "dark")
+        assert lamps > dark * 2, (lamps, dark)
+        with client.Live(room.phone) as live:
+            assert hear(live, lambda m: True)["room"] == "dark"
+            room.phone.request("PUT", "/emulated/sensor", {"reading": 2600})
+            heard = []
+            hear(live, lambda m: heard.append(m["settings"]["brightness"]) or heard[-1] >= lamps - 1)
+            assert heard == sorted(heard) and len(heard) > 5, heard
+        near(room.choose(autoBrightness=False), lamps)  # frozen as it is
+        near(room.light(4095, "dark"), lamps)
+        return clock, f"lamps on {lamps} %, off {dark} %, {len(heard)} steps in between"
+
+
+def room_memory():
+    """automatic brightness: each kind of light keeps the brightness chosen for it"""
+    with Clock() as clock:
+        hour = int(clock.wait("network time", lambda s: not s["time"].startswith("1970"), 40)["time"][11:13])
+        room = LivingRoom(clock)
+        room.light(2600, "lit")
+        near(room.choose(brightness=45), 45)
+        assert room.light(4095, "dark") < 44
+        near(room.choose(brightness=12), 12)
+        near(room.light(2600, "lit"), 45)
+        near(room.choose(autoBrightness=False, brightness=70), 70)
+        near(room.choose(autoBrightness=True), 45)
+        room.choose(night={"enabled": True, "from": hour * 60, "to": (hour * 60 + 120) % 1440})
+        room.light(4095, "night")
+        near(room.choose(brightness=8), 8)
+        near(room.choose(autoBrightness=False), 8)  # the night comes first
+        near(room.choose(autoBrightness=True, night={"enabled": False}), 12)
+        clock.wait("written to flash", lambda s: s["saved"], 20)
+        clock.cut_power()
+        clock.wait("restart", lambda s: s["light"]["brightness"] > 1)
+        near(room.light(4095, "dark"), 12)
+        near(room.light(2600, "lit"), 45)
+        assert clock.starts == 1, "it restarted"
+        return clock, "45 % lit, 12 % dark and 8 % at night, even after a power cut"
+
+
 def bad_settings():
     """settings that crash the clock: it starts without them, and keeps its firmware"""
     with Clock(("settings", "")) as clock:
@@ -448,21 +532,15 @@ def live_view():
             for i in itertools.count():  # a finger dragged on a slider
                 sent = time.time()
                 live.send({"brightness": i % 100, "scene": {"digits": {"effect": "paint", "colors": [f"#{i:02x}00ff"]}}})
-                while not isinstance(message := live.receive(), dict):
-                    pass
+                hear(live, lambda m: m["settings"]["brightness"] == i % 100)
                 delays.append(time.time() - sent)
-                assert message["settings"]["brightness"] == i % 100, message
                 if i == 100:
                     break
             for bad in ({"brightness": 200}, {"scene": "nope"}, 12):
                 live.send(bad)
-                while not isinstance(message := live.receive(), dict):
-                    pass
-                assert "error" in message, message
+                hear(live, lambda m: "error" in m)
             live.send(b"{not json")
-            while not isinstance(message := live.receive(), dict):
-                pass
-            assert message["error"] == "invalid JSON"
+            hear(live, lambda m: m.get("error") == "invalid JSON")
         state = clock.wait("still running", lambda s: True)
         assert clock.starts == 1, "it restarted"
         return clock, (f"{images / 6:.0f} images/s, {sorted(delays)[50] * 1000:.0f} ms per change "
@@ -470,7 +548,7 @@ def live_view():
 
 
 SCENARIOS = [healthy, crash_old_bootloader, crash_recent_bootloader, vanishing_clients, frozen, offline, update_http, update_legacy,
-             bad_update, refusals, blind, pairing, memory, timer, bad_settings, live_view]
+             bad_update, refusals, blind, pairing, memory, timer, room_light, room_memory, bad_settings, live_view]
 
 
 # Crashes of QEMU, not of the firmware: version 1.1.0, stable on the real clock, has them just as often.

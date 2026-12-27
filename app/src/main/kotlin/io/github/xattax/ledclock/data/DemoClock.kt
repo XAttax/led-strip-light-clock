@@ -26,19 +26,22 @@ class DemoClock(
     private val now: () -> LocalTime = LocalTime::now,
 ) : Clock {
     override val link = MutableStateFlow(Link.Online)
-    override val settings = MutableStateFlow<Settings?>(Settings(scene = BuiltInScenes.all.first()))
+    override val settings = MutableStateFlow<Settings?>(Settings(brightness = 62, scene = BuiltInScenes.all.first()))
     override val look = MutableStateFlow<Look?>(null)
     override val boxesMapped = MutableStateFlow(true)
+    override val room = MutableStateFlow<String?>("lit")
     override val timer = MutableStateFlow<Countdown?>(Countdown())
 
     private val saved = MutableStateFlow(emptyList<Scene>())
     private var solo = -1
+    private val tastes = mutableMapOf("lit" to 62, "dark" to 34)
 
     override suspend fun run() {
         var shown: Settings? = null
         var animation = SceneAnimation(settings.value!!.scene, settings.value!!.boxLight)
         val digits = TurningDigits()
         while (true) {
+            liveInARoom()
             val wanted = settings.value!!
             if (shown?.scene != wanted.scene || shown.boxLight != wanted.boxLight) {
                 animation = SceneAnimation(wanted.scene, wanted.boxLight)
@@ -56,6 +59,16 @@ class DemoClock(
                 frame.soloLed = solo
             }
             delay(66)
+        }
+    }
+
+    /** Someone turns the lamps off now and then, so that the automatic brightness has something to follow. */
+    private fun liveInARoom() {
+        val name = if (elapsed() % 24_000 < 15_000) "lit" else "dark"
+        room.value = name
+        settings.update {
+            val gap = tastes.getValue(name) - it!!.brightness
+            if (it.autoBrightness) it.copy(brightness = it.brightness + gap.coerceIn(-2, 2)) else it
         }
     }
 
@@ -104,7 +117,12 @@ class DemoClock(
         timer.value = Countdown()
     }
 
-    override fun edit(change: (Settings) -> Settings) = settings.update { change(it!!) }
+    override fun edit(change: (Settings) -> Settings) {
+        val before = settings.value!!
+        val after = change(before)
+        if (after.brightness != before.brightness) tastes[room.value!!] = after.brightness
+        settings.value = after
+    }
 
     override suspend fun state() = ClockState(version = "démo", settings = settings.value!!, boxesMapped = true, paired = true)
 

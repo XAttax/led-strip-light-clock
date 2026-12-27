@@ -80,6 +80,7 @@ data class Night(val enabled: Boolean = true, val from: Int = 0, val to: Int = 4
 data class Settings(
     val on: Boolean = true,
     val autoBrightness: Boolean = true,
+    /** What the wall shows, in automatic mode too: it then changes by itself with the light of the room. */
     val brightness: Int = 50,
     val boxBrightness: Int = 100,
     val boxLight: BoxLight = BoxLight(),
@@ -111,6 +112,8 @@ data class Settings(
 data class LiveMessage(
     val settings: Settings? = null,
     val boxesMapped: Boolean = false,
+    /** Absent before version 2.3 of the firmware. */
+    val room: String? = null,
     /** Absent before version 2.2 of the firmware. */
     val timer: CountdownReport? = null,
     val error: String? = null,
@@ -134,7 +137,7 @@ data class ClockState(
     data class Light(
         val sensor: Int = 0,
         val brightness: Float = 0f,
-        val night: Boolean = false,
+        val room: String? = null,
         val amps: Float = 0f,
         val limited: Boolean = false,
     )

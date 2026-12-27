@@ -79,7 +79,7 @@ void Model::loop() {
 
 void Model::saveSettings() {
     JsonDocument doc;
-    describeSettings(doc.to<JsonObject>());
+    settingsjson::write(settings(), doc.to<JsonObject>());
     FlashGuard guard;
     Preferences store;
     store.begin(kStore, false);
@@ -118,7 +118,11 @@ Output::BoxOrder Model::boxOrder() const {
     return m_boxOrder;
 }
 
-void Model::describeSettings(JsonObject out) const { settingsjson::write(settings(), out); }
+void Model::describeSettings(JsonObject out, const Room& room) const {
+    const Settings now = settings();
+    settingsjson::write(now, out);
+    out["brightness"] = lroundf(now.shownBrightness(room));
+}
 
 void Model::describeScenes(JsonObject out) const {
     JsonArray builtIn = out["builtIn"].to<JsonArray>();
@@ -128,10 +132,11 @@ void Model::describeScenes(JsonObject out) const {
     for (const Scene& scene : m_library.saved()) settingsjson::write(scene, saved.add<JsonObject>());
 }
 
-const char* Model::patchSettings(JsonVariantConst patch) {
+const char* Model::patchSettings(JsonVariantConst patch, const Room& room) {
     std::lock_guard<std::mutex> lock(m_lock);
     const Settings before = m_settings;
     if (const char* error = settingsjson::apply(patch, m_settings, findScene, &m_library)) return error;
+    m_wish.settle(before, m_settings, !patch["brightness"].isUnbound(), room, millis());
     if (!(before == m_settings)) {
         m_settingsDirty = true;
         changed();

@@ -242,6 +242,8 @@ class ScreensTest {
             settle(300)
             assertEquals(expected, clock.settings.value!!.autoBrightness)
         }
+        rule.onNodeWithText("Fixe : ne suit plus la lumière de la pièce.").assertExists()
+        picture("2b-luminosite-fixe")
     }
 
     @Test

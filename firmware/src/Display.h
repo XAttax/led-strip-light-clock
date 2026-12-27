@@ -26,7 +26,6 @@ public:
     struct Status {
         int sensor = 0;
         float level = 0;  // of the digits, 0..1
-        bool night = false;
         float digitAmps = 0;
         bool limited = false;
         float averageMs = 0;  // to compute and send one image
@@ -35,6 +34,9 @@ public:
         uint32_t freeStack = 0;
     };
     Status status();
+    Room room();
+    const char* roomName();
+    uint32_t lightRevision() const { return m_lightRevision; }  // changes when the room does, or the brightness with it
     bool drawing() const { return millis() - m_lastImageAt < 1000; }  // false when it froze
 
     // What the clock shows, for the live view of the app: see docs/protocol.md.
@@ -48,6 +50,7 @@ private:
     void run();
     void draw(uint32_t now);
     void readSensor(int minuteOfDay);
+    float chooseBrightness(uint32_t now);
     void send(bool refresh);
     void captureLive(uint32_t now);
 
@@ -71,6 +74,9 @@ private:
     // Shared with the other tasks.
     std::mutex m_lock;
     Status m_status;
+    Room m_room;
+    LightWatch m_lightWatch;
+    std::atomic<uint32_t> m_lightRevision{1};
     Live m_live{};
     std::atomic<bool> m_liveWanted{false};
     std::atomic<uint32_t> m_liveCount{0};

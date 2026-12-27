@@ -20,7 +20,7 @@ The firmware is written in C++17 for the Arduino framework and built with Platfo
 - **Digits that change with style**: they fade, roll, flow into each other, sparkle, or let a comet redraw them.
 - **Countdown**: started from the phone, shown on the wall. The phone rings, even if the app is closed.
 - **Automatic time**: synchronised over NTP, with the European summer and winter time dates.
-- **Adaptive brightness**: a photoresistor measures the ambient light. At night, the digits turn to a very dim amber.
+- **Adaptive brightness**: a photoresistor measures the ambient light, and the clock learns how bright you like it in each kind of light. At night, the digits turn to a very dim amber.
 - **Safe by design**: the current of the digits is limited to what their wiring carries, whatever the colours.
 - **Android app**: the clock redrawn on the phone, live, down to the light on the oak. Touch a digit or a case to colour it.
 - **Remote control**: an HTTP and WebSocket API, reserved to phones paired with a code that the clock displays.

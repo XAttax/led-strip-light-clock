@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellati
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -205,6 +206,30 @@ fun Chip(text: String, active: Boolean, onClick: () -> Unit, modifier: Modifier 
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = Type.label, color = if (active) Night.text else Night.dim, maxLines = 1) }
+}
+
+/** Something that goes on by itself: its light says at a glance whether it does. */
+@Composable
+fun LampButton(text: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val accent = MaterialTheme.colorScheme.primary
+    val back by animateColorAsState(if (on) accent.copy(alpha = .3f).compositeOver(Night.wall) else Night.surface)
+    val lamp by animateColorAsState(if (on) lerp(accent, Color.White, .3f) else Night.line)
+    Column(
+        modifier
+            .clip(SegmentShape)
+            .background(back)
+            .toggleable(on, role = Role.Switch) {
+                haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                onChange(it)
+            }
+            .height(52.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+    ) {
+        Text(text, style = Type.label, color = if (on) Night.text else Night.dim, maxLines = 1)
+        Box(Modifier.size(30.dp, 5.dp).clip(SegmentShape).background(lamp))
+    }
 }
 
 private fun Color.compositeOver(back: Color) = lerp(back, copy(alpha = 1f), alpha)

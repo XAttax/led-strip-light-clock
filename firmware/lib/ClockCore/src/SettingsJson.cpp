@@ -48,6 +48,15 @@ bool readNumber(JsonVariantConst in, T& out, int least, int most) {
     return true;
 }
 
+bool readPercent(JsonVariantConst in, float& out) {
+    if (in.isUnbound()) return true;
+    if (!in.is<float>()) return false;
+    const float value = in.as<float>();
+    if (!(value >= 0 && value <= 100)) return false;
+    out = value;
+    return true;
+}
+
 template <typename T, size_t N>
 bool readChoice(JsonVariantConst in, T& out, const char* const (&names)[N]) {
     if (in.isUnbound()) return true;
@@ -144,6 +153,11 @@ void write(const Settings& s, JsonObject out) {
     out["on"] = s.on;
     out["autoBrightness"] = s.autoBrightness;
     out["brightness"] = s.brightness;
+    JsonObject room = out["roomBrightness"].to<JsonObject>();
+    room["night"] = s.room.night;
+    room["dark"] = s.room.dark;
+    room["lit"] = s.room.lit;
+    room["bright"] = s.room.bright;
     out["boxBrightness"] = s.boxBrightness;
     JsonObject boxLight = out["boxLight"].to<JsonObject>();
     boxLight["followScene"] = s.boxLight.followScene;
@@ -167,6 +181,14 @@ const char* apply(JsonVariantConst patch, Settings& settings, FindScene find, vo
     if (!readNumber(patch["boxBrightness"], next.boxBrightness, 0, 100)) return "boxBrightness: 0 to 100";
     if (!readChoice(patch["colon"], next.colon, kColons)) return "colon: off, steady or pulse";
     if (!readChoice(patch["transition"], next.transition, kTransitions)) return "unknown transition";
+
+    const JsonVariantConst room = patch["roomBrightness"];
+    if (!room.isUnbound()) {
+        if (!room.is<JsonObjectConst>() || !readPercent(room["night"], next.room.night) || !readPercent(room["dark"], next.room.dark) ||
+            !readPercent(room["lit"], next.room.lit) || !readPercent(room["bright"], next.room.bright)) {
+            return "roomBrightness: night, dark, lit and bright, from 0 to 100";
+        }
+    }
 
     const JsonVariantConst boxLight = patch["boxLight"];
     if (!boxLight.isUnbound()) {
@@ -202,6 +224,7 @@ void restore(JsonObjectConst saved, Settings& settings, FindScene find, void* co
         one[field.key()] = field.value();
         apply(one.as<JsonVariantConst>(), settings, find, context);
     }
+    if (saved["roomBrightness"].isUnbound()) settings.room = RoomBrightness::fromTaste(settings.brightness);
 }
 
 }  // namespace settingsjson

@@ -70,6 +70,14 @@ void setup() {
     live.begin(server);
     network.serve(server);
     firmwareUpdate.begin(server);
+#ifdef EMULATED
+    server.on(HTTP_PUT, "/api/v1/emulated/sensor", [](httpd_req_t* request) {
+        JsonDocument body;
+        if (!http::readJson(request, body)) return ESP_OK;
+        emulator::setSensor(body["reading"]);
+        return http::sendOk(request);
+    });
+#endif
     configTzTime(kTimezone, "pool.ntp.org", "time.google.com");
 }
 

@@ -38,7 +38,8 @@ The user gave free rein on the code and the HTTP API: no need to stay compatible
 - The 14 boxes are **display cases for objects**. Each has a single LED at the top, that lights the inside. They are not
   pixels: no animation there unless the user asks for it (`boxLight.followScene`).
 - The user calibrated the wiring order of the box LEDs on 2026-12-27. It is stored in the clock, not in the code.
-- The clock hangs in the living room.
+- The clock hangs in the living room. Its light sensor read, on 2026-12-27: 2600 in the evening with the lamps on, 3880 with one
+  of them off, 4095 (the limit) with all of them off, 3500 to 3900 on a dull afternoon. The curve in `RoomBrightness.h` relies on it.
 
 ## Commands
 
