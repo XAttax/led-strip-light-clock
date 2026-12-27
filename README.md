@@ -4,7 +4,7 @@ A large, WiFi-connected **seven-segment clock built from addressable LED strips*
 Each digit is drawn on a NeoPixel (WS2812) strip, the time is synchronised over the internet,
 and the brightness adapts automatically to the ambient light in the room.
 
-The project is written in modern, object-oriented C++ for the Arduino framework.
+The firmware is written in C++17 for the Arduino framework and built with PlatformIO.
 
 <p align="center">
   <img src="docs/images/05.jpg" alt="The finished LED clock mounted on a wall, showing the time with red hours and blue minutes" width="720">
@@ -12,14 +12,14 @@ The project is written in modern, object-oriented C++ for the Arduino framework.
 
 ## Features
 
-- **Giant 4-digit display** — each digit is a seven-segment shape made of 9 LEDs per segment (252 LEDs total).
-- **Automatic time sync** — the clock pulls the current time from an NTP server over WiFi, with configurable timezone and daylight-saving offsets.
-- **Adaptive brightness** — a photoresistor measures the ambient light and a sigmoid curve maps it to a comfortable brightness, so the display is bright by day and gentle at night.
-- **Night standby** — between midnight and 8 AM in a dark room, the display dims down to avoid lighting up the room.
-- **Ambient "down" light** — a secondary 14-LED strip for indirect lighting, with independent, persistent per-LED colors.
-- **HTTP API** — a small REST-style web server exposes the clock's state and lets you change its colors and mode remotely.
-- **Over-the-air (OTA) updates** — flash new firmware over WiFi, no USB cable required (password-protected).
-- **Persistent settings** — colors and counters are stored in the ESP32's non-volatile memory and survive reboots.
+- **Giant 4-digit display**: each digit is a seven-segment shape made of 9 LEDs per segment (252 LEDs total).
+- **Ambient boxes**: 14 more LEDs light the 7x2 shelves formed by the segments.
+- **Automatic time**: synchronised over NTP, with the European summer and winter time dates.
+- **Adaptive brightness**: a photoresistor measures the ambient light, and the display dims down at night.
+- **Updates that undo themselves**: a firmware that crashes, freezes or never gets online is replaced by the
+  previous one, without any physical access to the board.
+- **Wi-Fi fallback**: when the clock cannot join the Wi-Fi, it opens its own `Horloge-Setup` network with a page
+  to enter new credentials.
 
 ## Hardware
 
@@ -30,7 +30,7 @@ The project is written in modern, object-oriented C++ for the Arduino framework.
 | Photoresistor (LDR) | Analog input for ambient-light sensing             |
 | 5V power supply     | Sized for the number of LEDs                        |
 
-Default pin assignment (see `config.example.h` to change it):
+Default pin assignment (see `firmware/include/Board.h` to change it):
 
 | Signal              | GPIO |
 | ------------------- | ---- |
@@ -40,73 +40,57 @@ Default pin assignment (see `config.example.h` to change it):
 
 ## Architecture
 
-The code is split into small, single-responsibility classes:
-
-| File                          | Responsibility                                                        |
-| ----------------------------- | --------------------------------------------------------------------- |
-| `led-strip-light-clock.ino`   | Entry point — wires the objects together and runs the main loop.      |
-| `StripLight` (`stripLight.*`) | Thin wrapper around `Adafruit_NeoPixel` shared by every strip.        |
-| `ClockLight` (`clockLight.*`) | Renders the four seven-segment digits from the current time.          |
-| `DownLight` (`downLight.*`)   | Drives the ambient strip with persistent per-LED colors.              |
-| `PhotoResistor` (`photoResistor.*`) | Reads the LDR and computes a target brightness.                 |
-| `PID` (`pid.*`)               | Generic PID controller (available for smoothing brightness changes).  |
-| `Controller` (`controller.*`) | WiFi, NTP, the HTTP server, OTA updates, and brightness orchestration.|
-| `Memory` (`memory.*`)         | Wrapper around the ESP32 `Preferences` (NVS) storage.                 |
-| `config.example.h`            | All configuration: pins, colors, network, OTA. Copy to `config.h`.    |
+| Path | Content |
+| --- | --- |
+| `firmware/lib/ClockCore/` | Hardware-free logic: digit shapes, brightness, time zone, rollback rules. Tested on the PC. |
+| `firmware/src/Display.*` | Draws the digits and the boxes. |
+| `firmware/src/Network.*` | Wi-Fi, mDNS and the `Horloge-Setup` fallback. |
+| `firmware/src/Http.*` | HTTP server, in its own task so that no client can ever freeze the display. |
+| `firmware/src/FirmwareUpdate.*` | Signed updates over HTTP, plus ArduinoOTA. |
+| `firmware/src/BootGuard.*` | Returns to the previous firmware when the current one misbehaves. |
+| `firmware/emulator/` | Stand-ins for the hardware that QEMU does not emulate. |
+| `firmware/test/` | Unit tests. |
+| `scripts/` | Update, emulation and build tools. |
 
 ## HTTP API
 
-The device runs a web server on port `80`.
-
-### `GET /clock`
-
-Returns the current state as JSON: time, mode, displayed digits, uptime, ambient-light
-reading, and the colors/brightness of both strips.
-
-```json
-{
-  "status": 200,
-  "version": "1.0.0",
-  "time": "2026-6-15 21:42:07",
-  "mode": 0,
-  "value": "2142",
-  "photoresistor": 1280,
-  "lights": {
-    "clocklight": { "brightness": 80, "colors": [ ... ] },
-    "downlight":  { "brightness": 130, "colors": [ ... ] }
-  }
-}
-```
-
-### `PUT /clock`
-
-Updates the display mode and the hour/minute colors. Body (JSON):
-
-```json
-{
-  "mode": 0,
-  "colors": {
-    "hours":   [224, 41, 20],
-    "minutes": [33, 150, 243]
-  }
-}
-```
+| Request | Answer |
+| --- | --- |
+| `GET /api/v1/state` | Version, time, brightness, Wi-Fi, memory, last restart, flash layout |
+| `GET /api/v1/crash` | Report of the last crash, when the flash has a `coredump` partition |
+| `GET /api/v1/firmware` | Whether an update is possible, and the nonce that signs it |
+| `POST /api/v1/firmware` | Installs a firmware signed with the OTA password (see `scripts/ota_push.py`) |
 
 ## Getting started
 
-1. **Install the Arduino IDE** (or arduino-cli) with **ESP32 board support**.
-2. **Install the required libraries:**
-   - [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel)
-   - [ArduinoJson](https://github.com/bblanchon/ArduinoJson)
-   - `ArduinoOTA` and `Preferences` (bundled with the ESP32 core)
-3. **Create your configuration:**
+1. Open the folder in **VS Code** with the **PlatformIO** extension, or install
+   [PlatformIO Core](https://docs.platformio.org/page/core/installation/index.html). It fetches the
+   toolchain and the libraries, at pinned versions, on the first build.
+2. Create your configuration, then fill in the Wi-Fi credentials and the passwords:
    ```sh
-   cp config.example.h config.h
+   cp secrets.ini.example secrets.ini
    ```
-   Then edit `config.h` with your WiFi credentials, OTA password hash, timezone and pins.
-   `config.h` is gitignored, so your secrets stay on your machine.
-4. **Build and flash** the sketch to your ESP32 over USB. After the first flash you can use
-   OTA updates over WiFi.
+   `secrets.ini` is ignored by git. Only a hash of the OTA password is compiled into the firmware.
+3. Build with `pio run -e clock`. Flash a blank board over USB with
+   `esptool.py write_flash 0x1000 bootloader.bin 0x8000 partitions.bin 0x10000 firmware.bin`
+   from `.pio/build/clock`.
+
+### Updating over Wi-Fi
+
+```sh
+python3 scripts/ota_push.py                    # dry run: finds the clock, sends nothing
+python3 scripts/ota_push.py --confirm 1.1.0    # uploads that version and checks the result
+```
+
+### Tests
+
+```sh
+pio test -e native                                     # logic, on the PC
+pio run -e emulated && python3 scripts/emulate.py      # the real firmware in an emulated ESP32
+```
+
+The second one needs [Espressif's QEMU](https://github.com/espressif/qemu/releases). It covers startup, updates,
+and recovery from crashes, freezes, network loss and vanishing clients.
 
 ## Build gallery
 

@@ -1,4 +1,13 @@
-.vscode
+.vscode/*
+!.vscode/extensions.json
 
-# Local configuration with Wi-Fi / OTA secrets — copy config.example.h to config.h
+# Local secrets (Wi-Fi, OTA password): copy secrets.ini.example to secrets.ini
+secrets.ini
 config.h
+
+# Build output
+.pio/
+__pycache__/
+
+# Claude Code personal settings
+.claude/settings.local.json

@@ -1,0 +1,10 @@
+{
+  "name": "Emulator",
+  "version": "1.0.0",
+  "description": "Stands in for the hardware that QEMU does not emulate: Wi-Fi, light sensor, LED driver. Test images only.",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "build": {
+    "flags": ["-DCONFIG_ETH_OPENETH_DMA_RX_BUFFER_NUM=4", "-DCONFIG_ETH_OPENETH_DMA_TX_BUFFER_NUM=1", "-Wno-return-type"]
+  }
+}
